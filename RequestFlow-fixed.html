@@ -1,0 +1,714 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RequestFlow | Workspace</title>
+<style>
+*{box-sizing:border-box}
+:root{
+ --navy:#14243d;
+ --blue:#2563eb;
+ --muted:#64748b;
+ --border:#e2e8f0;
+ --green:#15803d;
+ --red:#b91c1c;
+}
+body{margin:0;background:#f5f7fb;color:#17243b;font:14px Arial,sans-serif}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer;border:0;border-radius:7px;padding:10px 14px;background:var(--blue);color:white}
+button:hover{filter:brightness(.94)}
+button:disabled{opacity:.5;cursor:default}
+.secondary{background:#eaf0fc;color:#2456b5}
+.danger{background:#fff1f2;color:var(--red)}
+.success{background:var(--green)}
+.sidebar{position:fixed;inset:0 auto 0 0;width:230px;background:var(--navy);color:white;padding:24px 15px;overflow:auto}
+.brand{font-size:23px;font-weight:bold;margin:0 5px 8px}
+.logo{display:inline-block;background:var(--blue);border-radius:8px;padding:7px;margin-right:6px}
+.subtitle{color:#9cb1ce;font-size:12px;margin:0 8px 35px}
+.nav-label{font-size:10px;letter-spacing:2px;color:#91a6c4;margin:15px 10px}
+.nav{display:block;width:100%;text-align:left;background:transparent;color:#c3d1e5;margin:5px 0;padding:13px}
+.nav.active,.nav:hover{background:#2c4262;color:white}
+.workspace{margin-top:40px;border-top:1px solid #344966;padding:20px 10px;color:#dbe7f8}
+main{margin-left:230px;padding:30px;max-width:1600px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:28px;margin:10px 0}
+h2{font-size:19px;margin:0 0 12px}
+h3{font-size:15px;margin:0 0 8px}
+p{line-height:1.5;color:var(--muted)}
+.crumb{color:var(--muted);font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin:25px 0}
+.stat,.panel{background:white;border:1px solid var(--border);border-radius:12px;padding:20px}
+.stat span{color:var(--muted);font-size:13px}
+.stat strong{display:block;font-size:32px;margin-top:12px}
+.pending{color:#a16207}
+.overdue{color:var(--red)}
+.completed{color:var(--green)}
+.submitted{color:#6d28d9}
+.notice{background:#eaf1ff;color:#31558e;padding:12px 15px;border-radius:8px;margin:18px 0;font-size:12px}
+.panel{margin-bottom:20px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0}
+input,select,textarea{border:1px solid #cbd5e1;border-radius:7px;background:white;color:#17243b;padding:11px;width:100%}
+.toolbar input{flex:1;min-width:160px}
+.toolbar select{width:auto}
+.table-wrap{overflow:auto}
+table{border-collapse:collapse;width:100%;text-align:left}
+th{background:#f8fafc;color:var(--muted);font-size:12px;padding:13px}
+td{border-bottom:1px solid #edf0f5;padding:15px 13px;vertical-align:middle}
+td small{display:block;color:var(--muted);margin-top:6px}
+.status{display:inline-block;border-radius:20px;padding:6px 10px;font-size:11px;font-weight:bold;background:#f1f5f9;white-space:nowrap}
+.status.pending{background:#fef3c7}
+.status.overdue{background:#fee2e2}
+.status.completed{background:#dcfce7}
+.status.submitted{background:#ede9fe}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.actions button{font-size:12px;padding:8px 10px}
+dialog{border:0;border-radius:15px;width:94%;max-width:620px;padding:25px;max-height:90vh;overflow:auto;box-shadow:0 20px 60px #0003}
+dialog::backdrop{background:#14243d99}
+label{display:block;font-weight:bold;margin:14px 0 6px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.modal-actions{display:flex;gap:10px;margin-top:24px;flex-wrap:wrap}
+.activity-item{border-bottom:1px solid var(--border);padding:14px 0}
+.activity-item small{display:block;color:var(--muted);margin-top:5px}
+.empty{text-align:center;padding:30px;color:var(--muted)}
+.template-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:15px}
+.template{border:1px solid var(--border);border-radius:10px;padding:18px}
+.preview{background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:20px;margin:15px 0}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
+@media(max-width:900px){
+.sidebar{width:190px}
+main{margin-left:190px;padding:20px}
+.stats{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:650px){
+.sidebar{position:relative;width:100%;padding:15px}
+.subtitle,.nav-label,.workspace{display:none}
+.navigation{display:flex;overflow:auto;margin-top:10px}
+.nav{width:auto;white-space:nowrap;padding:10px}
+main{margin:0;padding:15px}
+h1{font-size:23px}
+.fields{grid-template-columns:1fr;gap:0}
+.stat,.panel{padding:15px}
+}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+<div class="brand"><span class="logo">✓</span>RequestFlow</div>
+<div class="subtitle">Requests made simple.</div>
+<div class="nav-label">WORKSPACE</div>
+<nav class="navigation" id="navigation">
+<button class="nav active" data-page="overview">◉ Overview</button>
+<button class="nav" data-page="requests">▤ All Requests</button>
+<button class="nav" data-page="recurring">↻ Recurring Requests</button>
+<button class="nav" data-page="contacts">♙ Contacts</button>
+<button class="nav" data-page="templates">▧ Templates</button>
+<button class="nav" data-page="activity">◷ Activity</button>
+<button class="nav" data-page="settings">⚙ Settings</button>
+</nav>
+<div class="workspace">
+<strong id="workspaceName">My Business</strong>
+<p style="color:#9cb1ce">Demo workspace · Version 2</p>
+</div>
+</aside>
+
+<main>
+<div class="crumb" id="breadcrumb">Workspace / Overview</div>
+<div class="top">
+<div>
+<h1 id="pageTitle">Your dashboard</h1>
+<p id="pageSubtitle">Stay on top of every business request.</p>
+</div>
+<button onclick="openForm()">+ New Request</button>
+</div>
+
+<div class="notice">
+DEMO MODE — No real emails, texts, scheduled jobs or payments are processed.
+</div>
+
+<div id="content"></div>
+<footer>RequestFlow — Send requests. Follow up. Get things done.</footer>
+</main>
+
+<dialog id="requestModal">
+<h2 id="formTitle">Create a request</h2>
+<form id="requestForm">
+<input type="hidden" id="editId">
+
+<label for="title">Request title</label>
+<input id="title" required placeholder="Example: Submit signed agreement">
+
+<div class="fields">
+<div>
+<label for="recipient">Recipient name</label>
+<input id="recipient" required placeholder="Full name">
+</div>
+<div>
+<label for="company">Company</label>
+<input id="company" placeholder="Optional">
+</div>
+</div>
+
+<label for="email">Recipient email</label>
+<input id="email" type="email" required placeholder="name@example.com">
+
+<div class="fields">
+<div>
+<label for="type">Request type</label>
+<select id="type">
+<option>Document Request</option>
+<option>Approval</option>
+<option>Payment Reminder</option>
+<option>Task</option>
+<option>Expiration Renewal</option>
+<option>Other</option>
+</select>
+</div>
+<div>
+<label for="due">Due date</label>
+<input id="due" type="date" required>
+</div>
+</div>
+
+<div class="fields">
+<div>
+<label for="interval">Reminder frequency</label>
+<select id="interval">
+<option>Every day</option>
+<option>Every 2 days</option>
+<option>Every 3 days</option>
+<option>Every week</option>
+<option>Custom</option>
+</select>
+</div>
+<div>
+<label for="recurring">Repeat request</label>
+<select id="recurring">
+<option>Never</option>
+<option>Weekly</option>
+<option>Monthly</option>
+<option>Quarterly</option>
+<option>Annually</option>
+</select>
+</div>
+</div>
+
+<div id="customField" hidden>
+<label for="customDays">Custom reminder interval (days)</label>
+<input id="customDays" type="number" min="1" max="365" value="5">
+</div>
+
+<label for="escalation">Escalation after due date</label>
+<select id="escalation">
+<option>Disabled</option>
+<option>After 1 day</option>
+<option>After 3 days</option>
+<option>After 7 days</option>
+</select>
+
+<label for="verification">Completion requirement</label>
+<select id="verification">
+<option>Owner confirmation</option>
+<option>Recipient submission and owner approval</option>
+</select>
+
+<label for="notes">Instructions</label>
+<textarea id="notes" rows="3" placeholder="Describe what needs to be completed."></textarea>
+
+<div class="modal-actions">
+<button type="submit">Save Request</button>
+<button type="button" class="secondary" onclick="el('requestModal').close()">Cancel</button>
+</div>
+</form>
+</dialog>
+
+<dialog id="detailModal">
+<div id="detailContent"></div>
+<div class="modal-actions">
+<button class="secondary" onclick="el('detailModal').close()">Close</button>
+</div>
+</dialog>
+
+<dialog id="recipientModal">
+<div id="recipientContent"></div>
+<div class="modal-actions">
+<button class="secondary" onclick="el('recipientModal').close()">Close Preview</button>
+</div>
+</dialog>
+
+<script>
+const el=id=>document.getElementById(id);
+
+function dateOffset(days){
+ const d=new Date();
+ d.setDate(d.getDate()+days);
+ return dateString(d);
+}
+
+function dateString(d){
+ return d.getFullYear()+'-'+
+ String(d.getMonth()+1).padStart(2,'0')+'-'+
+ String(d.getDate()).padStart(2,'0');
+}
+
+function uid(){
+ return Date.now()+Math.floor(Math.random()*100000);
+}
+
+function safe(value){
+ const div=document.createElement('div');
+ div.textContent=String(value??'');
+ return div.innerHTML;
+}
+
+const samples=[
+ {id:1,title:'Sign service agreement',recipient:'Sarah Johnson',company:'Johnson Consulting',email:'sarah@example.com',type:'Approval',due:dateOffset(5),interval:'Every 2 days',done:false,reminders:0},
+ {id:2,title:'Submit insurance certificate',recipient:'Mike Williams',company:'Williams Construction',email:'mike@example.com',type:'Document Request',due:dateOffset(-3),interval:'Every day',done:false,reminders:2},
+ {id:3,title:'Confirm project approval',recipient:'David Miller',company:'Miller Services',email:'david@example.com',type:'Approval',due:dateOffset(2),interval:'Every 3 days',done:true,reminders:1},
+ {id:4,title:'Monthly expense report',recipient:'Lisa Brown',company:'Accounting',email:'lisa@example.com',type:'Document Request',due:dateOffset(12),interval:'Every week',recurring:'Monthly',done:false,reminders:0}
+];
+
+function normalize(r){
+ return {
+ company:'',notes:'',recurring:'Never',
+ escalation:'Disabled',customDays:5,
+ verification:'Owner confirmation',
+ submitted:false,done:false,reminders:0,
+ created:new Date().toISOString(),
+ ...r
+ };
+}
+
+function load(key,fallback){
+ try{
+  const value=JSON.parse(localStorage.getItem(key));
+  return value??fallback;
+ }catch{return fallback}
+}
+
+let requests=load('requestflow_v2',samples).map(normalize);
+let activity=load('requestflow_activity_v2',[]);
+let settings=load('requestflow_settings_v2',{
+ business:'My Business',frequency:'Every 2 days'
+});
+
+let page='overview';
+let query='';
+let filter='All';
+
+function save(){
+ try{
+  localStorage.setItem('requestflow_v2',JSON.stringify(requests));
+  localStorage.setItem('requestflow_activity_v2',JSON.stringify(activity));
+  localStorage.setItem('requestflow_settings_v2',JSON.stringify(settings));
+ }catch{
+  console.warn('Local storage unavailable');
+ }
+}
+
+function log(message){
+ activity.unshift({message,time:new Date().toISOString()});
+ save();
+}
+
+function status(r){
+ if(r.done)return 'Completed';
+ if(r.submitted)return 'Submitted';
+ if(r.due<dateOffset(0))return 'Overdue';
+ return 'Pending';
+}
+
+function find(id){
+ return requests.find(r=>r.id===id);
+}
+
+function frequency(r){
+ return r.interval==='Custom'?
+ 'Every '+r.customDays+' days':r.interval;
+}
+
+function stats(){
+ return `<div class="stats">
+ <div class="stat"><span>Total requests</span><strong>${requests.length}</strong></div>
+ <div class="stat"><span>Pending</span><strong class="pending">${requests.filter(r=>['Pending','Submitted'].includes(status(r))).length}</strong></div>
+ <div class="stat"><span>Overdue</span><strong class="overdue">${requests.filter(r=>status(r)==='Overdue').length}</strong></div>
+ <div class="stat"><span>Completed</span><strong class="completed">${requests.filter(r=>r.done).length}</strong></div>
+ </div>`;
+}
+
+const pages={
+ overview:['Your dashboard','Stay on top of every business request.'],
+ requests:['All requests','Manage and track your business requests.'],
+ recurring:['Recurring requests','Manage requests that repeat on a regular schedule.'],
+ contacts:['Contacts','See the people and businesses you work with.'],
+ templates:['Request templates','Create common requests in seconds.'],
+ activity:['Activity history','Track changes and simulated reminders.'],
+ settings:['Workspace settings','Customize your RequestFlow experience.']
+};
+
+function navigate(next){
+ page=next;
+ query='';
+ filter='All';
+ render();
+}
+
+document.querySelectorAll('.nav').forEach(b=>{
+ b.addEventListener('click',()=>navigate(b.dataset.page));
+});
+
+function render(){
+ el('pageTitle').textContent=pages[page][0];
+ el('pageSubtitle').textContent=pages[page][1];
+ el('breadcrumb').textContent='Workspace / '+pages[page][0];
+ el('workspaceName').textContent=settings.business;
+
+ document.querySelectorAll('.nav').forEach(b=>{
+  b.classList.toggle('active',b.dataset.page===page);
+ });
+
+ if(['overview','requests','recurring'].includes(page)){
+  el('content').innerHTML=
+  (page==='overview'?stats():'')+
+  `<section class="panel">
+  <h2>${page==='overview'?'Recent requests':pages[page][0]}</h2>
+  <div class="toolbar">
+  <input id="search" placeholder="Search requests, contacts or companies...">
+  <select id="filter">
+  <option value="All">All statuses</option>
+  <option>Pending</option>
+  <option>Overdue</option>
+  <option>Submitted</option>
+  <option>Completed</option>
+  </select>
+  </div>
+  <div id="requestList"></div>
+  </section>`+
+  (page==='overview'?`<section class="panel">
+  <h2>Recent activity</h2>${activityHTML(4)}</section>`:'');
+
+  el('search').value=query;
+  el('filter').value=filter;
+  el('search').oninput=e=>{query=e.target.value;renderList()};
+  el('filter').onchange=e=>{filter=e.target.value;renderList()};
+  renderList();
+ }
+ if(page==='contacts')renderContacts();
+ if(page==='templates')renderTemplates();
+ if(page==='activity'){
+  el('content').innerHTML=`<section class="panel">
+  <h2>All activity</h2>${activityHTML(activity.length)}</section>`;
+ }
+ if(page==='settings')renderSettings();
+ save();
+}
+
+function renderList(){
+ const term=query.toLowerCase();
+ const visible=requests.filter(r=>{
+  const match=[r.title,r.recipient,r.company,r.email,r.type]
+   .join(' ').toLowerCase().includes(term);
+  return match&&
+   (filter==='All'||status(r)===filter)&&
+   (page!=='recurring'||r.recurring!=='Never');
+ });
+
+ el('requestList').innerHTML=visible.length?
+ `<div class="table-wrap"><table>
+ <thead><tr>
+ <th>Request</th><th>Recipient</th><th>Due date</th>
+ <th>Status</th><th>Actions</th>
+ </tr></thead><tbody>`+
+ visible.map(r=>`<tr>
+ <td><strong>${safe(r.title)}</strong>
+ <small>${safe(r.type)}${r.recurring!=='Never'?' · ↻ '+safe(r.recurring):''}</small>
+ <small>${r.reminders} simulated reminder(s)</small></td>
+ <td>${safe(r.recipient)}<small>${safe(r.company)}</small></td>
+ <td>${safe(r.due)}<small>${safe(frequency(r))}</small></td>
+ <td><span class="status ${status(r).toLowerCase()}">${status(r)}</span></td>
+ <td><div class="actions">
+ <button class="secondary" onclick="details(${r.id})">View</button>
+ ${!r.done&&!r.submitted?`<button class="secondary" onclick="remind(${r.id})">Remind</button>`:''}
+ ${r.done?`<button class="secondary" onclick="reopen(${r.id})">Reopen</button>`:
+ `<button class="success" onclick="complete(${r.id})">${r.submitted?'Approve':'Complete'}</button>`}
+ </div></td></tr>`).join('')+
+ '</tbody></table></div>':
+ '<div class="empty">No matching requests.</div>';
+}
+
+function activityHTML(limit){
+ if(!activity.length)return '<p>No activity recorded yet.</p>';
+ return activity.slice(0,limit).map(a=>
+ `<div class="activity-item">${safe(a.message)}
+ <small>${safe(new Date(a.time).toLocaleString())}</small></div>`
+ ).join('');
+}
+
+function openForm(id=null,preset=null){
+ el('requestForm').reset();
+ el('editId').value='';
+ el('formTitle').textContent='Create a request';
+ el('due').value=dateOffset(7);
+ el('interval').value=settings.frequency;
+
+ if(id!==null){
+  const r=find(id);
+  if(!r)return;
+  el('formTitle').textContent='Edit request';
+  el('editId').value=r.id;
+  ['title','recipient','company','email','type','due','interval',
+   'recurring','escalation','verification','notes','customDays']
+   .forEach(k=>el(k).value=r[k]);
+ }
+
+ if(preset){
+  el('title').value=preset.title;
+  el('type').value=preset.type;
+  el('notes').value=preset.notes;
+  el('recurring').value=preset.recurring||'Never';
+ }
+
+ el('customField').hidden=el('interval').value!=='Custom';
+ el('requestModal').showModal();
+}
+
+el('interval').onchange=()=>{
+ el('customField').hidden=el('interval').value!=='Custom';
+};
+
+el('requestForm').onsubmit=e=>{
+ e.preventDefault();
+ const id=Number(el('editId').value);
+ const existing=find(id);
+ const values={};
+
+ ['title','recipient','company','email','type','due','interval',
+ 'recurring','escalation','verification','notes','customDays']
+ .forEach(k=>values[k]=el(k).value);
+
+ if(existing){
+  Object.assign(existing,values);
+  log('Updated request: '+existing.title);
+ }else{
+  const r=normalize({...values,id:uid()});
+  requests.unshift(r);
+  log('Created request: '+r.title);
+ }
+
+ el('requestModal').close();
+ navigate('overview');
+};
+
+function remind(id){
+ const r=find(id);
+ if(!r||r.done||r.submitted)return;
+ r.reminders++;
+ log('Simulated reminder for '+r.recipient+': '+r.title);
+ render();
+ alert('Demo reminder recorded. No real email was sent.');
+}
+
+function complete(id){
+ const r=find(id);
+ if(!r||r.done)return;
+
+ if(r.verification==='Recipient submission and owner approval'&&!r.submitted){
+  alert('This request requires a recipient submission first. Open View, then Recipient Preview to simulate a response.');
+  return;
+ }
+
+ r.done=true;
+ r.submitted=false;
+ log('Completed request: '+r.title);
+ render();
+}
+
+function reopen(id){
+ const r=find(id);
+ if(!r)return;
+ r.done=false;
+ r.submitted=false;
+ log('Reopened request: '+r.title);
+ render();
+}
+
+function removeRequest(id){
+ const r=find(id);
+ if(!r||!confirm('Delete this request?'))return;
+ requests=requests.filter(x=>x.id!==id);
+ log('Deleted request: '+r.title);
+ el('detailModal').close();
+ render();
+}
+
+function details(id){
+ const r=find(id);
+ if(!r)return;
+ el('detailContent').innerHTML=`
+ <h2>${safe(r.title)}</h2>
+ <span class="status ${status(r).toLowerCase()}">${status(r)}</span>
+ <p><strong>Recipient:</strong> ${safe(r.recipient)}</p>
+ <p><strong>Email:</strong> ${safe(r.email)}</p>
+ <p><strong>Company:</strong> ${safe(r.company||'Not specified')}</p>
+ <p><strong>Type:</strong> ${safe(r.type)}</p>
+ <p><strong>Due:</strong> ${safe(r.due)}</p>
+ <p><strong>Reminder schedule:</strong> ${safe(frequency(r))}</p>
+ <p><strong>Escalation:</strong> ${safe(r.escalation)}</p>
+ <p><strong>Recurrence:</strong> ${safe(r.recurring)}</p>
+ <p><strong>Verification:</strong> ${safe(r.verification)}</p>
+ <p><strong>Instructions:</strong> ${safe(r.notes||'None')}</p>
+ <p><strong>Simulated reminders:</strong> ${r.reminders}</p>
+ <div class="actions">
+ <button onclick="recipientPreview(${id})">Recipient Preview</button>
+ <button class="secondary" onclick="el('detailModal').close();openForm(${id})">Edit</button>
+ ${r.done&&r.recurring!=='Never'?`<button class="secondary" onclick="nextOccurrence(${id})">Generate Next Request</button>`:''}
+ <button class="danger" onclick="removeRequest(${id})">Delete</button>
+ </div>`;
+ el('detailModal').showModal();
+}
+
+function recipientPreview(id){
+ const r=find(id);
+ if(!r)return;
+ el('detailModal').close();
+ el('recipientContent').innerHTML=`
+ <h2>Recipient experience</h2>
+ <div class="notice">Simulated private request page. No account required in the proposed live version.</div>
+ <div class="preview">
+ <h3>${safe(settings.business)}</h3>
+ <p>Hello ${safe(r.recipient)},</p>
+ <h2>${safe(r.title)}</h2>
+ <p>${safe(r.notes||'Please complete the requested action.')}</p>
+ <p>Due date: ${safe(r.due)}</p>
+ <p>Status: ${status(r)}</p>
+ ${!r.done&&!r.submitted?`<button onclick="submitResponse(${id})">Simulate Submission</button>`:
+ '<p>This request has already been responded to or completed.</p>'}
+ </div>
+ <p>No real documents are uploaded in this demonstration.</p>`;
+ el('recipientModal').showModal();
+}
+
+function submitResponse(id){
+ const r=find(id);
+ if(!r||r.done||r.submitted)return;
+ r.submitted=true;
+ log('Simulated recipient submission: '+r.title);
+ el('recipientModal').close();
+ render();
+ alert('Response received in demo mode. The owner can now approve completion.');
+}
+
+function nextOccurrence(id){
+ const r=find(id);
+ if(!r||!r.done||r.recurring==='Never')return;
+
+ const d=new Date(r.due+'T12:00:00');
+ if(r.recurring==='Weekly'){
+  d.setDate(d.getDate()+7);
+ }else{
+  const day=d.getDate();
+  const months={Monthly:1,Quarterly:3,Annually:12}[r.recurring];
+  d.setDate(1);
+  d.setMonth(d.getMonth()+months);
+  const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+  d.setDate(Math.min(day,last));
+ }
+
+ const due=dateString(d);
+
+ if(requests.some(x=>x.previousId===id)){
+  alert('The next occurrence has already been generated.');
+  return;
+ }
+
+ requests.unshift(normalize({
+  ...r,id:uid(),previousId:id,due,
+  done:false,submitted:false,reminders:0,
+  created:new Date().toISOString()
+ }));
+
+ log('Generated next recurring request: '+r.title);
+ el('detailModal').close();
+ navigate('overview');
+}
+
+function renderContacts(){
+ const contacts=[...new Map(
+ requests.map(r=>[r.email.toLowerCase(),r])
+ ).values()];
+
+ el('content').innerHTML=`<section class="panel">
+ <h2>Business contacts (${contacts.length})</h2>
+ <div class="table-wrap"><table>
+ <thead><tr><th>Name</th><th>Company</th><th>Email</th><th>Requests</th></tr></thead>
+ <tbody>${contacts.map(r=>`<tr>
+ <td>${safe(r.recipient)}</td>
+ <td>${safe(r.company||'—')}</td>
+ <td>${safe(r.email)}</td>
+ <td>${requests.filter(x=>x.email.toLowerCase()===r.email.toLowerCase()).length}</td>
+ </tr>`).join('')}</tbody></table></div>
+ ${contacts.length?'':'<p>No contacts yet.</p>'}
+ </section>`;
+}
+
+const templates=[
+ {title:'Request signed agreement',type:'Document Request',notes:'Please sign and return the agreement.'},
+ {title:'Approve project proposal',type:'Approval',notes:'Please review and approve the proposed project.'},
+ {title:'Outstanding invoice reminder',type:'Payment Reminder',notes:'Please review the outstanding invoice and arrange payment.'},
+ {title:'Renew insurance certificate',type:'Expiration Renewal',notes:'Please provide your updated insurance certificate.',recurring:'Annually'},
+ {title:'Monthly expense report',type:'Document Request',notes:'Please submit your monthly expense report.',recurring:'Monthly'},
+ {title:'Weekly progress update',type:'Task',notes:'Please provide an update on this week’s progress.',recurring:'Weekly'}
+];
+
+function renderTemplates(){
+ el('content').innerHTML=`<section class="panel">
+ <h2>Ready-to-use templates</h2>
+ <div class="template-grid">
+ ${templates.map((t,i)=>`<div class="template">
+ <h3>${safe(t.title)}</h3>
+ <p>${safe(t.notes)}</p>
+ <button class="secondary" onclick="openForm(null,templates[${i}])">Use Template</button>
+ </div>`).join('')}
+ </div></section>`;
+}
+
+function renderSettings(){
+ el('content').innerHTML=`<section class="panel">
+ <h2>Business preferences</h2>
+ <form id="settingsForm">
+ <label for="businessSetting">Business name</label>
+ <input id="businessSetting" required>
+ <label for="frequencySetting">Default reminder frequency</label>
+ <select id="frequencySetting">
+ <option>Every day</option>
+ <option>Every 2 days</option>
+ <option>Every 3 days</option>
+ <option>Every week</option>
+ </select>
+ <div class="modal-actions"><button>Save Settings</button></div>
+ </form>
+ </section>
+ <section class="panel">
+ <h2>Demo information</h2>
+ <p>Version 2.0 — Local prototype</p>
+ <p>Data is stored in this browser. Scheduling and recipient submissions are simulated. Cloud synchronization, secure recipient links and automatic email delivery are not connected.</p>
+ </section>`;
+
+ el('businessSetting').value=settings.business;
+ el('frequencySetting').value=settings.frequency;
+ el('settingsForm').onsubmit=e=>{
+  e.preventDefault();
+  settings.business=el('businessSetting').value;
+  settings.frequency=el('frequencySetting').value;
+  log('Updated workspace settings');
+  render();
+  alert('Settings saved.');
+ };
+}
+
+render();
+</script>
+</body>
+</html>
