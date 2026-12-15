@@ -91,6 +91,26 @@ h1{font-size:23px}
 .fields{grid-template-columns:1fr;gap:0}
 .stat,.panel{padding:15px}
 }
+.menu-toggle{display:none}
+@media(max-width:650px){
+ html,body{max-width:100%;overflow-x:hidden}
+ main,.panel,.stat,.table-wrap{min-width:0;max-width:100%}
+ .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .stat span{overflow-wrap:anywhere}
+ .toolbar input,.toolbar select{min-width:0;width:100%}
+ .menu-toggle{display:block;width:100%;text-align:left;margin-top:12px;background:#2c4262}
+ .navigation{display:none;overflow:visible}
+ .navigation.is-open{display:flex;flex-direction:column}
+ .nav{width:100%;white-space:normal}
+ .request-table table,.request-table tbody,.request-table tr,.request-table td{display:block;width:100%}
+ .request-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .request-table tr{border:1px solid var(--border);border-radius:10px;margin-bottom:12px;padding:10px;overflow-wrap:anywhere}
+ .request-table td{padding:8px;border:0}
+ .request-table td[data-label]::before{content:attr(data-label);display:block;color:var(--muted);font-size:11px;margin-bottom:4px}
+ .request-table .actions button{flex:1 1 auto}
+ .table-wrap{overflow-x:auto}
+ dialog{max-width:94vw;overflow-wrap:anywhere}
+}
 </style>
 </head>
 <body>
@@ -99,6 +119,7 @@ h1{font-size:23px}
 <div class="brand"><span class="logo">✓</span>RequestFlow</div>
 <div class="subtitle">Requests made simple.</div>
 <div class="nav-label">WORKSPACE</div>
+<button class="menu-toggle" id="menuToggle" aria-controls="navigation" aria-expanded="false">☰ Menu</button>
 <nav class="navigation" id="navigation">
 <button class="nav active" data-page="overview">◉ Overview</button>
 <button class="nav" data-page="requests">▤ All Requests</button>
@@ -348,7 +369,13 @@ const pages={
  settings:['Workspace settings','Customize your RequestFlow experience.']
 };
 
+el('menuToggle').onclick=()=>{
+ const open=el('navigation').classList.toggle('is-open');
+ el('menuToggle').setAttribute('aria-expanded',String(open));
+};
 function navigate(next){
+ el('navigation').classList.remove('is-open');
+ el('menuToggle').setAttribute('aria-expanded','false');
  page=next;
  query='';
  filter='All';
@@ -416,7 +443,7 @@ function renderList(){
  });
 
  el('requestList').innerHTML=visible.length?
- `<div class="table-wrap"><table>
+ `<div class="table-wrap request-table"><table>
  <thead><tr>
  <th>Request</th><th>Recipient</th><th>Due date</th>
  <th>Status</th><th>Actions</th>
@@ -425,8 +452,8 @@ function renderList(){
  <td><strong>${safe(r.title)}</strong>
  <small>${safe(r.type)}${r.recurring!=='Never'?' · ↻ '+safe(r.recurring):''}</small>
  <small>${r.reminders} simulated reminder(s)</small></td>
- <td>${safe(r.recipient)}<small>${safe(r.company)}</small></td>
- <td>${safe(r.due)}<small>${safe(frequency(r))}</small></td>
+ <td data-label="Recipient">${safe(r.recipient)}<small>${safe(r.company)}</small></td>
+ <td data-label="Due date">${safe(r.due)}<small>${safe(frequency(r))}</small></td>
  <td><span class="status ${status(r).toLowerCase()}">${status(r)}</span></td>
  <td><div class="actions">
  <button class="secondary" onclick="details(${r.id})">View</button>
