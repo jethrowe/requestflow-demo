@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https://blrbqxvqzpchgmcxvvcp.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>RequestFlow | Private request</title>
+<link rel="stylesheet" href="styles.css">
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
+<script defer src="config.js"></script>
+<script defer src="recipient.js"></script>
+</head>
+<body>
+<header class="top"><span class="brand">Request<span>Flow</span></span></header>
+<main>
+<section class="card login recipient-card">
+<div class="eyebrow">Private request</div>
+<div id="request-message" role="status">Checking your link…</div>
+<div id="request-details" hidden>
+ <p id="business" class="muted"></p>
+ <h1 id="title"></h1>
+ <p id="greeting"></p>
+ <span id="request-status" class="pill"></span>
+ <dl class="detail"><div><dt>Due date</dt><dd id="due-date"></dd></div></dl>
+ <h2>Instructions</h2>
+ <p id="instructions" class="instructions"></p>
+ <div id="confirm-section" hidden>
+ <aside class="notice">Testing preview: this confirms that you have addressed the request. It does not upload documents or send a payment. The business owner must approve your confirmation.</aside>
+ <label class="confirm-check"><input type="checkbox" id="attest">I confirm that I have addressed this request as instructed.</label>
+ <button class="primary" id="confirm" disabled>Send confirmation</button>
+ </div>
+ <p id="review" class="muted"></p>
+</div>
+</section>
+<p class="muted small recipient-footer">No account required. If your link is expired or invalid, ask the business owner for a new one.</p>
+</main>
+</body>
+</html>

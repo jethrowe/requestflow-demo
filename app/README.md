@@ -1,12 +1,17 @@
 # RequestFlow testing preview
 
-The production marketing site and browser-only demo remain unchanged. This standalone app under /app/ uses the project's Supabase Auth and owner-scoped database tables.
+Production marketing and the browser-only demo remain unchanged. This standalone app under /app/ uses Supabase Auth and owner-scoped database tables.
 
-## Before enabling the preview
-1. In Supabase Auth settings, disable new-user self-registration. Create a confirmed test user using the dashboard; do not share credentials in chat or commit them.
-2. Configure `config.js` with the project URL and client publishable key only. Never use a secret/service-role key.
-3. Sign in with the provisioned account, save business preferences, and create fictional contacts and requests. Test sign-out, sign-in again, persisted data, completion, reopening, recurrence, and mobile layout.
+## Test access
+- Supabase new-user self-registration is disabled. A confirmed test account was provisioned; never share or commit its credentials.
+- Configure the project URL and client publishable key only. Never use a secret/service-role key.
+- Sign in, save business preferences, create fictional contacts and requests, and check persisted data, completion, reopening, recurrence, and mobile layout.
 
-This is not a paid production application. No real email, recipient submission, reminder automation, payments, document uploads or automatic recurring requests are enabled. The database policies prohibit a user from marking a request submitted directly. The UI can manually generate a next recurring request after completion. No real customer records should be used yet.
+## Recipient confirmations
+- Create a pending request with recipient submission and owner approval as the completion requirement.
+- View it, issue a private link, and copy the link. It expires after 30 days; issuing another link revokes the previous one.
+- Open the link in a private browser tab, confirm the request, then refresh the owner dashboard and approve it.
+- The private link is a bearer credential. Only share it with the intended recipient. No file upload or payment is performed; this is a completion attestation only.
+- The database migration uses explicitly granted, token-checked RPC functions; the underlying link table is not publicly accessible.
 
-Database owner-isolation tests passed. Browser end-to-end testing and authentication with an actual account are pending. The preview branch must not be merged into main without further review.
+This is not a paid production application. No real email, reminder automation, payments, document uploads or automatic recurring requests are enabled. No real customer records should be used yet. Owner isolation and recipient-token database tests passed. Recipient UI testing, broader security review, mobile and production readiness testing remain pending. Do not merge into main until reviewed.
