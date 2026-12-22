@@ -104,6 +104,20 @@ function revokeLink(r){
  action(async()=>check(await db.rpc('revoke_recipient_link',{p_request_id:r.id})),{inside:true,close:true,success:'Private link revoked.'})
 }
 function changeStatus(r,st,inside=false){action(async()=>check(await db.from('requests').update({status:st}).eq('id',r.id)),{inside,close:inside,success:st==='completed'?'Request completed.':'Request reopened.'})}
+async function sendTestEmail(){
+ if(busy||!user)return;
+ if(!confirm('Send one test email to your signed-in account? No customers will be contacted.'))return;
+ busy=true;const b=$('#test-email'),result=$('#test-email-result');b.disabled=true;result.textContent='Contacting Resend…';
+ try{
+  const session=await db.auth.getSession();const token=session.data.session?.access_token;if(session.error||!token)throw Error('Please sign in again.');
+  const cfg=window.REQUESTFLOW_CONFIG;
+  const response=await fetch(cfg.url+'/functions/v1/send-test-email',{method:'POST',headers:{authorization:'Bearer '+token,apikey:cfg.publishableKey,'Content-Type':'application/json'},body:'{}'});
+  const output=await response.json();
+  if(!response.ok||!output.accepted)throw Error(output.error||'Test email was not accepted.');
+  result.textContent=output.message;
+ }catch(e){result.textContent=e.message||'Could not send the test email.'}
+ finally{busy=false;b.disabled=false}
+}
 async function init(){
  try{const cfg=window.REQUESTFLOW_CONFIG;if(!window.supabase||!cfg?.publishableKey)throw Error('SDK unavailable');db=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});const result=await db.auth.getSession();if(result.error)throw result.error;if(result.data.session){const u=await db.auth.getUser();if(!u.error&&u.data.user)await enter(u.data.user);else signedOut()}else signedOut();db.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')signedOut()})}
  catch(e){signedOut();msg('RequestFlow could not connect. Refresh this page and try again.')}
@@ -113,5 +127,6 @@ $('#logout').addEventListener('click',async()=>{if(busy)return;try{const r=await
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{msg('');page(b.dataset.page)}));
 $('#search').addEventListener('input',renderRequests);$('#status-filter').addEventListener('change',renderRequests);
 $('#new-contact').addEventListener('click',()=>contactForm());$('#new-request').addEventListener('click',()=>requestForm());$('#close-modal').addEventListener('click',()=>$('#modal').close());$('#modal').addEventListener('close',()=>{clear($('#modal-body'));$('#modal-error').textContent='';});
+$('#test-email').addEventListener('click',sendTestEmail);
 $('#settings-form').addEventListener('submit',e=>{e.preventDefault();const d=data(e.currentTarget);d.business_name=d.business_name.trim();d.default_reminder_days=Number(d.default_reminder_days);action(async()=>check(await(profile?db.from('business_profiles').update(d).eq('owner_id',user.id):db.from('business_profiles').insert(d))),{success:'Business settings saved.'})});
 init();
