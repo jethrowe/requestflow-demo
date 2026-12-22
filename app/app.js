@@ -9,7 +9,7 @@ const append=(node,...children)=>{node.append(...children);return node};
 const button=(label,fn,cls='outline')=>{const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b};
 const clear=(node)=>node.replaceChildren();
 const msg=(text='',success=false)=>{const n=$('#message');n.textContent=text;n.className=success?'success':''};
-const err=(e)=>{console.error('DueTandem operation failed',e?.code||e?.name||'unknown');return e?.code==='DOCUMENT_RETENTION'?'Requests with test upload records cannot be deleted in this preview.':e?.code==='23505'?'A contact with that email already exists.':e?.code==='23503'?'This contact is in use by a request. Delete or reassign its requests first.':e?.code==='PGRST301'?'Your session has expired. Please sign in again.':'Unable to complete that action. Check your connection and try again.'};
+const err=(e)=>{console.error('DueTandem operation failed',e?.code||e?.name||'unknown');return e?.code==='DOCUMENT_RETENTION'?'Delete all stored documents before deleting this request.':e?.code==='23505'?'A contact with that email already exists.':e?.code==='23503'?'This contact is in use by a request. Delete or reassign its requests first.':e?.code==='PGRST301'?'Your session has expired. Please sign in again.':'Unable to complete that action. Check your connection and try again.'};
 function check(result){if(result.error)throw result.error;return result.data}
 function today(){const tz=profile?.timezone||'America/Chicago';const parts=new Intl.DateTimeFormat('en-US',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:tz}).formatToParts(new Date());return ['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-')}
 function isDocument(r){return ['document_request','expiration_renewal'].includes(r.request_type)}
@@ -111,20 +111,25 @@ function documentPanel(r){
  (async()=>{
   try{
    const docs=check(await db.rpc('get_test_documents',{p_request_id:r.id}));
-   info.textContent=docs.length?'Download the fictional file to review. Files are not malware-scanned.':'No submitted documents.';
+   info.textContent=docs.length?'Review your fictional test files. Files are not malware-scanned.':'No submitted documents.';
    if(!isDocument(r)&&!docs.length){section.hidden=true;return}
    for(const d of docs){
     const ext=d.mime_type==='application/pdf'?'pdf':d.mime_type==='image/jpeg'?'jpg':'png';
     const name='Test-document.'+ext;
-    const row=append(el('div',undefined,'event'),el('strong',name+' · '+Math.ceil(d.size_bytes/1024)+' KB'),el('p',d.state==='rejected'?'Previous submission: '+(d.rejection_note||'Reopened'):r.status==='completed'?'Approved':'Awaiting review','muted small'));
-    row.append(button('Download document',async()=>{
+    const labels={deleted:'File deleted',deleting:'Deletion not yet confirmed',failed:'Upload failed',reserved:'Upload reserved'};
+    const label=labels[d.state]||(d.state==='rejected'?'Previous submission: '+(d.rejection_note||'Reopened'):r.status==='completed'?'Approved':'Awaiting review');
+    const row=append(el('div',undefined,'event'),el('strong',name+' · '+Math.ceil(d.size_bytes/1024)+' KB'),el('p',label,'muted small'));
+    if(d.state==='deleted'&&d.rejection_note)row.append(el('p','Previous review: '+d.rejection_note,'muted small'));
+    const fileActions=el('div',undefined,'actions');
+    if(d.path&&['uploaded','rejected'].includes(d.state))fileActions.append(button('Download document',async()=>{
      try{
       const blob=check(await db.storage.from('request-documents').download(d.path));
       const url=URL.createObjectURL(new Blob([blob],{type:'application/octet-stream'}));
       const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
      }catch(e){$('#modal-error').textContent='Download unavailable. Please try again.'}
     }));
-    section.append(row);
+    if(d.delete_allowed)fileActions.append(button(d.state==='deleting'?'Retry deletion':'Delete file',()=>deleteDocument(r,d),'danger'));
+    row.append(fileActions);section.append(row);
    }
    if(r.status==='submitted'&&isDocument(r)){
     const active=docs.some(d=>d.state==='uploaded');
@@ -134,10 +139,29 @@ function documentPanel(r){
      section.append(el('p','This request was submitted before the upload test. Reopen it to request a file.','muted small'),button('Reopen request',()=>changeStatus(r,'pending',true)));
     }
    }
-   section.append(el('p','Test only. Upload history is retained and requests containing it cannot yet be deleted.','muted small'));
+   section.append(el('p','Test only. Approve or reject an active submission before deleting its file. Deleted files cannot be downloaded; a history entry remains. Delete all stored files before deleting the request.','muted small'));
   }catch{info.textContent='Document history could not be loaded.'}
  })();
  return section;
+}
+async function deleteDocument(r,d){
+ if(busy||!user)return;
+ if(!confirm('Permanently delete this stored test file? Its history entry remains, and downloaded copies on your computer are not affected.'))return;
+ busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);$('#modal-error').textContent='';
+ let resultMessage='',ok=false;
+ try{
+  const session=await db.auth.getSession();const token=session.data.session?.access_token;
+  if(session.error||!token)throw Error('Sign in again.');
+  const cfg=window.REQUESTFLOW_CONFIG;
+  const response=await fetch(cfg.url+'/functions/v1/delete-test-document',{method:'POST',headers:{authorization:'Bearer '+token,apikey:cfg.publishableKey,'Content-Type':'application/json'},body:JSON.stringify({document_id:d.id,confirm:true})});
+  const result=await response.json();
+  if(!response.ok||!result.deleted)throw Error(result.error||'Deletion was not confirmed.');
+  ok=true;resultMessage='Stored file deleted. Its history entry remains.';
+ }catch(e){resultMessage=e.message||'Deletion could not be confirmed.'}
+ finally{
+  busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);
+  if(user&&$('#modal').open){viewRequest(r);if(!ok)$('#modal-error').textContent=resultMessage;else msg(resultMessage,true)}
+ }
 }
 function rejectDocument(r){
  const f=el('form');f.append(el('p','Reject the current document and return the request to Pending. The previous link will be revoked. Create a new private link after rejecting. No email is sent automatically.'),field('reason','Reason for rejection','',{required:true,maxLength:500,multiline:true}));
@@ -148,7 +172,7 @@ function rejectDocument(r){
 
 function viewRequest(r){
  const c=contactFor(r),s=status(r);const box=el('div');box.append(el('span',s,'pill '+s));const dl=el('dl',undefined,'detail');for(const [k,v] of Object.entries({'Recipient':c.name,'Email':c.email,'Company':c.company||'—','Type':types[r.request_type],'Due date':r.due_date,'Reminder interval':'Every '+r.reminder_days+' day(s)','Escalation':r.escalation_days?'After '+r.escalation_days+' day(s)':'Disabled','Recurrence':recurrences[r.recurrence],'Completion requirement':requirements[r.completion_requirement]}))dl.append(append(el('div'),el('dt',k),el('dd',v)));box.append(dl,el('h2','Instructions'),el('p',r.instructions||'No instructions.','instructions'));
- const actions=el('div',undefined,'actions');actions.append(button('Edit',()=>requestForm(r)));if(r.status==='completed'){actions.append(button('Reopen',()=>changeStatus(r,'pending',true)));if(r.recurrence!=='never')actions.append(button('Generate next request',()=>requestForm(r,true)))}else if(r.status==='submitted'&&!isDocument(r)||r.status==='pending'&&r.completion_requirement==='owner_confirmation')actions.append(button(r.status==='submitted'?'Approve':'Complete',()=>changeStatus(r,'completed',true),'primary'));else box.append(el('p','Waiting for recipient submission. Create a private link to share with your recipient.','muted small'));
+ const actions=el('div',undefined,'actions');actions.append(button('Edit',()=>requestForm(r)));if(r.status==='completed'){actions.append(button('Reopen',()=>changeStatus(r,'pending',true)));if(r.recurrence!=='never')actions.append(button('Generate next request',()=>requestForm(r,true)))}else if(r.status==='submitted'&&!isDocument(r)||r.status==='pending'&&r.completion_requirement==='owner_confirmation')actions.append(button(r.status==='submitted'?'Approve':'Complete',()=>changeStatus(r,'completed',true),'primary'));else if(r.status==='pending')box.append(el('p','Waiting for recipient submission. Create a private link to share with your recipient.','muted small'));
  if(r.status==='pending')actions.append(button('Create private link',()=>createLink(r),'primary')); actions.append(button('Revoke private link',()=>revokeLink(r)));
  actions.append(button('Delete',()=>{if(confirm('Delete this request?'))action(async()=>{const result=await db.from('requests').delete().eq('id',r.id);if(result.error?.code==='23503'){throw {code:'DOCUMENT_RETENTION'}}check(result)},{inside:true,close:true,success:'Request deleted.'})},'danger'));box.append(actions,documentPanel(r),reminderPanel(r));modal(r.title,box);
 }
