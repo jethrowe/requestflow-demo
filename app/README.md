@@ -1,4 +1,4 @@
-# RequestFlow testing preview
+# DueTandem testing preview
 
 Production marketing and the browser-only demo remain unchanged. This standalone app under /app/ uses Supabase Auth and owner-scoped database tables.
 

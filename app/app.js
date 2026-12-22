@@ -9,7 +9,7 @@ const append=(node,...children)=>{node.append(...children);return node};
 const button=(label,fn,cls='outline')=>{const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b};
 const clear=(node)=>node.replaceChildren();
 const msg=(text='',success=false)=>{const n=$('#message');n.textContent=text;n.className=success?'success':''};
-const err=(e)=>{console.error('RequestFlow operation failed',e?.code||e?.name||'unknown');return e?.code==='23505'?'A contact with that email already exists.':e?.code==='23503'?'This contact is in use by a request. Delete or reassign its requests first.':e?.code==='PGRST301'?'Your session has expired. Please sign in again.':'Unable to complete that action. Check your connection and try again.'};
+const err=(e)=>{console.error('DueTandem operation failed',e?.code||e?.name||'unknown');return e?.code==='23505'?'A contact with that email already exists.':e?.code==='23503'?'This contact is in use by a request. Delete or reassign its requests first.':e?.code==='PGRST301'?'Your session has expired. Please sign in again.':'Unable to complete that action. Check your connection and try again.'};
 function check(result){if(result.error)throw result.error;return result.data}
 function today(){const tz=profile?.timezone||'America/Chicago';const parts=new Intl.DateTimeFormat('en-US',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:tz}).formatToParts(new Date());return ['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-')}
 function status(r){return r.status==='completed'?'Completed':r.status==='submitted'?'Submitted':r.due_date<today()?'Overdue':'Pending'}
@@ -120,7 +120,7 @@ async function sendTestEmail(){
 }
 async function init(){
  try{const cfg=window.REQUESTFLOW_CONFIG;if(!window.supabase||!cfg?.publishableKey)throw Error('SDK unavailable');db=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});const result=await db.auth.getSession();if(result.error)throw result.error;if(result.data.session){const u=await db.auth.getUser();if(!u.error&&u.data.user)await enter(u.data.user);else signedOut()}else signedOut();db.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')signedOut()})}
- catch(e){signedOut();msg('RequestFlow could not connect. Refresh this page and try again.')}
+ catch(e){signedOut();msg('DueTandem could not connect. Refresh this page and try again.')}
 }
 $('#login-form').addEventListener('submit',async e=>{e.preventDefault();if(!db||busy)return;busy=true;const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;msg('');try{const d=data(f);const result=await db.auth.signInWithPassword({email:d.email.trim(),password:d.password});if(result.error)throw result.error;f.reset();await enter(result.data.user)}catch(e){msg('Sign-in failed. Check your email and password, or contact the workspace administrator.')}finally{busy=false;b.disabled=false}});
 $('#logout').addEventListener('click',async()=>{if(busy)return;try{const r=await db.auth.signOut({scope:'local'});if(r.error)throw r.error;signedOut();msg('Signed out.',true)}catch(e){msg(err(e))}});

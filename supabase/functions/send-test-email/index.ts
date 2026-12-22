@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
 
   const authorization = req.headers.get("authorization");
   if (!authorization?.startsWith("Bearer ") || authorization.length > 8192)
-    return respond(401, { error: "Sign in to RequestFlow first." });
+    return respond(401, { error: "Sign in to DueTandem first." });
 
   try {
     const url = Deno.env.get("SUPABASE_URL");
@@ -47,19 +47,19 @@ Deno.serve(async (req) => {
       headers: {
         Authorization: "Bearer " + apiKey,
         "Content-Type": "application/json",
-        "Idempotency-Key": "requestflow-test/" + account.id + "/" + day,
+        "Idempotency-Key": "duetandem-branded-test/" + account.id + "/" + day,
       },
       body: JSON.stringify({
-        from: "RequestFlow <onboarding@resend.dev>",
+        from: "DueTandem <requests@notify.duetandem.com>",
         to: [account.email],
-        subject: "RequestFlow email connection test",
-        text: "Your RequestFlow email connection test was successful. This is a test message sent only to your signed-in account. No customer reminders, documents, or payments were processed.\n\nRequestFlow",
+        subject: "DueTandem email connection test",
+        text: "Your DueTandem email connection test was successful. This is a test message sent only to your signed-in account. No customer reminders, documents, or payments were processed.\n\nDueTandem",
       }),
       signal: AbortSignal.timeout(15000),
     });
     if (!sent.ok) {
       if (sent.status === 401) return respond(502, { error: "Resend rejected the API key. Check the stored key." });
-      if (sent.status === 403) return respond(502, { error: "Resend blocked this test. Confirm your Resend and RequestFlow account emails match and your API key permits sending." });
+      if (sent.status === 403) return respond(502, { error: "Resend blocked this test. Confirm the sending domain is verified and the stored API key permits sending." });
       if (sent.status === 429) return respond(429, { error: "The Resend sending limit was reached. Try again later." });
       return respond(502, { error: "Resend could not accept the test email." });
     }
