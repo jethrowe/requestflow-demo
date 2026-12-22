@@ -74,15 +74,39 @@ function requestForm(r=null,repeat=false){
  const copy=repeat;const existing=r&&!copy;const due=copy?nextDate(r.due_date,r.recurrence):r?.due_date||today();
  const fields=[field('title','Request title',r?.title,{required:true,maxLength:200}),field('contact_id','Recipient',r?.contact_id||contacts[0].id,{options:Object.fromEntries(contacts.map(c=>[c.id,c.name+(c.company?' · '+c.company:'')]))}),append(el('div',undefined,'grid'),field('request_type','Request type',r?.request_type||'document_request',{options:types}),field('due_date','Due date',due,{type:'date',required:true})),append(el('div',undefined,'grid'),field('reminder_days','Reminder interval (days)',r?.reminder_days||profile.default_reminder_days,{type:'number',min:1,max:365,required:true}),field('recurrence','Repeat request',r?.recurrence||'never',{options:recurrences})),field('escalation_days','Escalation after due date',r?.escalation_days??'',{options:{'':'Disabled','1':'After 1 day','3':'After 3 days','7':'After 7 days'}})];
  if(!existing||r.status==='pending')fields.push(field('completion_requirement','Completion requirement',r?.completion_requirement||'owner_confirmation',{options:requirements}));
- fields.push(field('instructions','Instructions',r?.instructions,{multiline:true,maxLength:5000}),el('p','Reminder and recurrence settings are saved but are not automated in this preview. Recipients can confirm completion through a private link; files and payments are not processed.','muted small'));
+ fields.push(field('instructions','Instructions',r?.instructions,{multiline:true,maxLength:5000}),el('p','Recurring requests are generated manually. Automatic reminder testing is restricted to your own verified email. Recipients can confirm completion through a private link; files and payments are not processed.','muted small'));
  formModal(existing?'Edit request':copy?'Generate next request':'Create request',fields,async d=>{d.title=d.title.trim();d.reminder_days=Number(d.reminder_days);d.escalation_days=d.escalation_days?Number(d.escalation_days):null;check(await(existing?db.from('requests').update(d).eq('id',r.id):db.from('requests').insert(d)))});
 }
 function nextDate(date,frequency){const [y,m,d]=date.split('-').map(Number);const t=new Date(Date.UTC(y,m-1,d));if(frequency==='weekly')t.setUTCDate(d+7);else{const n=frequency==='monthly'?1:frequency==='quarterly'?3:12;t.setUTCDate(1);t.setUTCMonth(t.getUTCMonth()+n);const last=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate();t.setUTCDate(Math.min(d,last))}return t.toISOString().slice(0,10)}
+function reminderPanel(r){
+ const section=el('section',undefined,'reminder-test');
+ section.append(el('h2','Automatic reminder test'));
+ const info=el('p','Loading reminder status…','muted small');section.append(info);
+ const actions=el('div',undefined,'actions');section.append(actions);
+ const list=el('div');section.append(list);
+ const c=contactFor(r);const eligible=r.status==='pending'&&c.email.toLowerCase()===(user?.email||'').toLowerCase();
+ (async()=>{
+  try{
+   const result=check(await db.rpc('get_test_reminder_status',{p_request_id:r.id}));
+   const date=v=>v?new Date(v).toLocaleString('en-US',{timeZone:profile?.timezone||'America/Chicago'}):'—';
+   info.textContent=result.enabled?'Scheduled. Next check: '+date(result.next_send_at)+'.':result.attempt_count>=3?'Three-attempt test limit reached.':'No active test schedule.';
+   if(result.enabled)actions.append(button('Pause test reminders',()=>action(async()=>check(await db.rpc('pause_test_reminders',{p_request_id:r.id})),{inside:true,close:true,success:'Future test reminders paused.'})));
+   else if(eligible&&result.attempt_count<3)actions.append(button('Enable test reminders',()=>{
+    if(!confirm('Send the first test reminder to your signed-in email soon, then repeat at the request interval while pending (maximum three attempts)?'))return;
+    action(async()=>check(await db.rpc('enable_test_reminders',{p_request_id:r.id})),{inside:true,close:true,success:'Test reminders scheduled. The first is normally sent within a few minutes.'});
+   },'primary'));
+   else if(!eligible&&r.status==='pending')section.append(el('p','To enable a test, use a contact whose email matches your signed-in account. No other recipients are allowed.','muted small'));
+   for(const a of result.attempts||[]){const labels={sending:'Processing',accepted:'Accepted by email provider',failed:'Not confirmed — paused',uncertain:'Outcome uncertain — paused'};list.append(append(el('div',undefined,'event'),el('strong',labels[a.state]||a.state),el('div',date(a.attempted_at)+(a.failure?' · '+a.failure:''),'muted small')))}
+   section.append(el('p','Stops on submission or completion, request edits, or pause. An email already being sent may still arrive. Limit: three attempts per request, one per 24 hours.','muted small'));
+  }catch(e){info.textContent='Reminder status could not be loaded.'}
+ })();
+ return section;
+}
 function viewRequest(r){
  const c=contactFor(r),s=status(r);const box=el('div');box.append(el('span',s,'pill '+s));const dl=el('dl',undefined,'detail');for(const [k,v] of Object.entries({'Recipient':c.name,'Email':c.email,'Company':c.company||'—','Type':types[r.request_type],'Due date':r.due_date,'Reminder interval':'Every '+r.reminder_days+' day(s)','Escalation':r.escalation_days?'After '+r.escalation_days+' day(s)':'Disabled','Recurrence':recurrences[r.recurrence],'Completion requirement':requirements[r.completion_requirement]}))dl.append(append(el('div'),el('dt',k),el('dd',v)));box.append(dl,el('h2','Instructions'),el('p',r.instructions||'No instructions.','instructions'));
  const actions=el('div',undefined,'actions');actions.append(button('Edit',()=>requestForm(r)));if(r.status==='completed'){actions.append(button('Reopen',()=>changeStatus(r,'pending',true)));if(r.recurrence!=='never')actions.append(button('Generate next request',()=>requestForm(r,true)))}else if(r.status==='submitted'||r.completion_requirement==='owner_confirmation')actions.append(button(r.status==='submitted'?'Approve':'Complete',()=>changeStatus(r,'completed',true),'primary'));else box.append(el('p','Waiting for recipient confirmation. Create a private link to share with your recipient.','muted small'));
  if(r.status==='pending')actions.append(button('Create private link',()=>createLink(r),'primary')); actions.append(button('Revoke private link',()=>revokeLink(r)));
- actions.append(button('Delete',()=>{if(confirm('Delete this request?'))action(async()=>check(await db.from('requests').delete().eq('id',r.id)),{inside:true,close:true,success:'Request deleted.'})},'danger'));box.append(actions);modal(r.title,box);
+ actions.append(button('Delete',()=>{if(confirm('Delete this request?'))action(async()=>check(await db.from('requests').delete().eq('id',r.id)),{inside:true,close:true,success:'Request deleted.'})},'danger'));box.append(actions,reminderPanel(r));modal(r.title,box);
 }
 async function createLink(r){
  if(busy||!confirm('Create a private link valid for 30 days? Any previous link for this request will stop working.'))return;
