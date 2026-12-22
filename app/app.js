@@ -9,9 +9,10 @@ const append=(node,...children)=>{node.append(...children);return node};
 const button=(label,fn,cls='outline')=>{const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b};
 const clear=(node)=>node.replaceChildren();
 const msg=(text='',success=false)=>{const n=$('#message');n.textContent=text;n.className=success?'success':''};
-const err=(e)=>{console.error('DueTandem operation failed',e?.code||e?.name||'unknown');return e?.code==='23505'?'A contact with that email already exists.':e?.code==='23503'?'This contact is in use by a request. Delete or reassign its requests first.':e?.code==='PGRST301'?'Your session has expired. Please sign in again.':'Unable to complete that action. Check your connection and try again.'};
+const err=(e)=>{console.error('DueTandem operation failed',e?.code||e?.name||'unknown');return e?.code==='DOCUMENT_RETENTION'?'Requests with test upload records cannot be deleted in this preview.':e?.code==='23505'?'A contact with that email already exists.':e?.code==='23503'?'This contact is in use by a request. Delete or reassign its requests first.':e?.code==='PGRST301'?'Your session has expired. Please sign in again.':'Unable to complete that action. Check your connection and try again.'};
 function check(result){if(result.error)throw result.error;return result.data}
 function today(){const tz=profile?.timezone||'America/Chicago';const parts=new Intl.DateTimeFormat('en-US',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:tz}).formatToParts(new Date());return ['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-')}
+function isDocument(r){return ['document_request','expiration_renewal'].includes(r.request_type)}
 function status(r){return r.status==='completed'?'Completed':r.status==='submitted'?'Submitted':r.due_date<today()?'Overdue':'Pending'}
 function contactFor(r){return contacts.find(c=>c.id===r.contact_id)||{name:'Unknown contact',company:'',email:''}}
 function page(name){document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==name);document.querySelectorAll('nav button').forEach(b=>{b.classList.toggle('active',b.dataset.page===name);b.setAttribute('aria-current',b.dataset.page===name?'page':'false')})}
@@ -43,7 +44,7 @@ function renderRequests(){
  const visible=requests.filter(r=>{const c=contactFor(r);return(filter==='all'||status(r)===filter)&&[r.title,c.name,c.email,c.company,types[r.request_type]].some(v=>String(v||'').toLowerCase().includes(q))});
  if(!visible.length){empty(list,requests.length?'No matching requests.':'No requests yet. Add a contact, then create your first request.');return}
  list.append(append(el('div',undefined,'record record-head'),...['Request','Recipient','Due date','Status','Actions'].map(v=>el('div',v))));
- for(const r of visible){const c=contactFor(r),s=status(r);const actions=el('div',undefined,'actions');actions.append(button('View',()=>viewRequest(r)));if(r.status==='completed')actions.append(button('Reopen',()=>changeStatus(r,'pending')));else if(r.status==='submitted')actions.append(button('Approve',()=>changeStatus(r,'completed'),'primary'));else if(r.completion_requirement==='owner_confirmation')actions.append(button('Complete',()=>changeStatus(r,'completed'),'primary'));
+ for(const r of visible){const c=contactFor(r),s=status(r);const actions=el('div',undefined,'actions');actions.append(button('View',()=>viewRequest(r)));if(r.status==='completed')actions.append(button('Reopen',()=>changeStatus(r,'pending')));else if(r.status==='submitted')actions.append(button(isDocument(r)?'Review':'Approve',()=>isDocument(r)?viewRequest(r):changeStatus(r,'completed'),'primary'));else if(r.completion_requirement==='owner_confirmation')actions.append(button('Complete',()=>changeStatus(r,'completed'),'primary'));
  list.append(append(el('div',undefined,'record'),append(el('div'),el('strong',r.title),el('small',types[r.request_type])),append(el('div'),el('strong',c.name),el('small',c.company)),append(el('div'),el('strong',r.due_date),el('small','Every '+r.reminder_days+' day'+(r.reminder_days===1?'':'s'))),append(el('div'),el('span',s,'pill '+s)),actions))}
 }
 function renderContacts(){const list=$('#contact-list');clear(list);if(!contacts.length){empty(list,'No contacts yet. Add a contact to start creating requests.');return}for(const c of contacts){list.append(append(el('div',undefined,'contact'),append(el('div'),el('strong',c.name),el('p',c.company,'muted small')),el('span',c.email),el('span',requests.filter(r=>r.contact_id===c.id).length+' request(s)','muted'),append(el('div',undefined,'actions'),button('Edit',()=>contactForm(c)),button('Delete',()=>deleteContact(c),'danger'))))}}
@@ -74,7 +75,7 @@ function requestForm(r=null,repeat=false){
  const copy=repeat;const existing=r&&!copy;const due=copy?nextDate(r.due_date,r.recurrence):r?.due_date||today();
  const fields=[field('title','Request title',r?.title,{required:true,maxLength:200}),field('contact_id','Recipient',r?.contact_id||contacts[0].id,{options:Object.fromEntries(contacts.map(c=>[c.id,c.name+(c.company?' · '+c.company:'')]))}),append(el('div',undefined,'grid'),field('request_type','Request type',r?.request_type||'document_request',{options:types}),field('due_date','Due date',due,{type:'date',required:true})),append(el('div',undefined,'grid'),field('reminder_days','Reminder interval (days)',r?.reminder_days||profile.default_reminder_days,{type:'number',min:1,max:365,required:true}),field('recurrence','Repeat request',r?.recurrence||'never',{options:recurrences})),field('escalation_days','Escalation after due date',r?.escalation_days??'',{options:{'':'Disabled','1':'After 1 day','3':'After 3 days','7':'After 7 days'}})];
  if(!existing||r.status==='pending')fields.push(field('completion_requirement','Completion requirement',r?.completion_requirement||'owner_confirmation',{options:requirements}));
- fields.push(field('instructions','Instructions',r?.instructions,{multiline:true,maxLength:5000}),el('p','Recurring requests are generated manually. Automatic reminder testing is restricted to your own verified email. Recipients can confirm completion through a private link; files and payments are not processed.','muted small'));
+ fields.push(field('instructions','Instructions',r?.instructions,{multiline:true,maxLength:5000}),el('p','Recurring requests are generated manually. Automatic reminder testing is restricted to your own verified email. Recipients can confirm completion through a private link. PDF/image uploads are limited to your own fictional test requests. Payments are not processed.','muted small'));
  formModal(existing?'Edit request':copy?'Generate next request':'Create request',fields,async d=>{d.title=d.title.trim();d.reminder_days=Number(d.reminder_days);d.escalation_days=d.escalation_days?Number(d.escalation_days):null;check(await(existing?db.from('requests').update(d).eq('id',r.id):db.from('requests').insert(d)))});
 }
 function nextDate(date,frequency){const [y,m,d]=date.split('-').map(Number);const t=new Date(Date.UTC(y,m-1,d));if(frequency==='weekly')t.setUTCDate(d+7);else{const n=frequency==='monthly'?1:frequency==='quarterly'?3:12;t.setUTCDate(1);t.setUTCMonth(t.getUTCMonth()+n);const last=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate();t.setUTCDate(Math.min(d,last))}return t.toISOString().slice(0,10)}
@@ -102,11 +103,54 @@ function reminderPanel(r){
  })();
  return section;
 }
+
+function documentPanel(r){
+ const section=el('section',undefined,'reminder-test');
+ section.append(el('h2','Document review'));
+ const info=el('p','Loading document history…','muted small');section.append(info);
+ (async()=>{
+  try{
+   const docs=check(await db.rpc('get_test_documents',{p_request_id:r.id}));
+   info.textContent=docs.length?'Download the fictional file to review. Files are not malware-scanned.':'No submitted documents.';
+   if(!isDocument(r)&&!docs.length){section.hidden=true;return}
+   for(const d of docs){
+    const ext=d.mime_type==='application/pdf'?'pdf':d.mime_type==='image/jpeg'?'jpg':'png';
+    const name='Test-document.'+ext;
+    const row=append(el('div',undefined,'event'),el('strong',name+' · '+Math.ceil(d.size_bytes/1024)+' KB'),el('p',d.state==='rejected'?'Previous submission: '+(d.rejection_note||'Reopened'):r.status==='completed'?'Approved':'Awaiting review','muted small'));
+    row.append(button('Download document',async()=>{
+     try{
+      const blob=check(await db.storage.from('request-documents').download(d.path));
+      const url=URL.createObjectURL(new Blob([blob],{type:'application/octet-stream'}));
+      const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+     }catch(e){$('#modal-error').textContent='Download unavailable. Please try again.'}
+    }));
+    section.append(row);
+   }
+   if(r.status==='submitted'&&isDocument(r)){
+    const active=docs.some(d=>d.state==='uploaded');
+    if(active){
+     section.append(append(el('div',undefined,'actions'),button('Approve document',()=>{if(confirm('Have you reviewed the downloaded document?'))changeStatus(r,'completed',true)},'primary'),button('Reject document',()=>rejectDocument(r),'danger')));
+    }else{
+     section.append(el('p','This request was submitted before the upload test. Reopen it to request a file.','muted small'),button('Reopen request',()=>changeStatus(r,'pending',true)));
+    }
+   }
+   section.append(el('p','Test only. Upload history is retained and requests containing it cannot yet be deleted.','muted small'));
+  }catch{info.textContent='Document history could not be loaded.'}
+ })();
+ return section;
+}
+function rejectDocument(r){
+ const f=el('form');f.append(el('p','Reject the current document and return the request to Pending. The previous link will be revoked. Create a new private link after rejecting. No email is sent automatically.'),field('reason','Reason for rejection','',{required:true,maxLength:500,multiline:true}));
+ const submit=el('button','Reject and reopen','danger');submit.type='submit';f.append(submit,button('Cancel',()=>viewRequest(r)));
+ f.addEventListener('submit',e=>{e.preventDefault();action(async()=>{if(!check(await db.rpc('reject_test_document',{p_request_id:r.id,p_reason:data(f).reason})))throw Error('Rejection unavailable')},{inside:true,close:true,success:'Document rejected. Create a new private link for the next submission.'})});
+ modal('Reject document',f);
+}
+
 function viewRequest(r){
  const c=contactFor(r),s=status(r);const box=el('div');box.append(el('span',s,'pill '+s));const dl=el('dl',undefined,'detail');for(const [k,v] of Object.entries({'Recipient':c.name,'Email':c.email,'Company':c.company||'—','Type':types[r.request_type],'Due date':r.due_date,'Reminder interval':'Every '+r.reminder_days+' day(s)','Escalation':r.escalation_days?'After '+r.escalation_days+' day(s)':'Disabled','Recurrence':recurrences[r.recurrence],'Completion requirement':requirements[r.completion_requirement]}))dl.append(append(el('div'),el('dt',k),el('dd',v)));box.append(dl,el('h2','Instructions'),el('p',r.instructions||'No instructions.','instructions'));
- const actions=el('div',undefined,'actions');actions.append(button('Edit',()=>requestForm(r)));if(r.status==='completed'){actions.append(button('Reopen',()=>changeStatus(r,'pending',true)));if(r.recurrence!=='never')actions.append(button('Generate next request',()=>requestForm(r,true)))}else if(r.status==='submitted'||r.completion_requirement==='owner_confirmation')actions.append(button(r.status==='submitted'?'Approve':'Complete',()=>changeStatus(r,'completed',true),'primary'));else box.append(el('p','Waiting for recipient confirmation. Create a private link to share with your recipient.','muted small'));
+ const actions=el('div',undefined,'actions');actions.append(button('Edit',()=>requestForm(r)));if(r.status==='completed'){actions.append(button('Reopen',()=>changeStatus(r,'pending',true)));if(r.recurrence!=='never')actions.append(button('Generate next request',()=>requestForm(r,true)))}else if(r.status==='submitted'&&!isDocument(r)||r.status==='pending'&&r.completion_requirement==='owner_confirmation')actions.append(button(r.status==='submitted'?'Approve':'Complete',()=>changeStatus(r,'completed',true),'primary'));else box.append(el('p','Waiting for recipient submission. Create a private link to share with your recipient.','muted small'));
  if(r.status==='pending')actions.append(button('Create private link',()=>createLink(r),'primary')); actions.append(button('Revoke private link',()=>revokeLink(r)));
- actions.append(button('Delete',()=>{if(confirm('Delete this request?'))action(async()=>check(await db.from('requests').delete().eq('id',r.id)),{inside:true,close:true,success:'Request deleted.'})},'danger'));box.append(actions,reminderPanel(r));modal(r.title,box);
+ actions.append(button('Delete',()=>{if(confirm('Delete this request?'))action(async()=>{const result=await db.from('requests').delete().eq('id',r.id);if(result.error?.code==='23503'){throw {code:'DOCUMENT_RETENTION'}}check(result)},{inside:true,close:true,success:'Request deleted.'})},'danger'));box.append(actions,documentPanel(r),reminderPanel(r));modal(r.title,box);
 }
 async function createLink(r){
  if(busy||!confirm('Create a private link valid for 30 days? Any previous link for this request will stop working.'))return;

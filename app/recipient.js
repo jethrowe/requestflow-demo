@@ -10,9 +10,11 @@ function show(data){
  $('#due-date').textContent=data.due_date;$('#instructions').textContent=data.instructions||'No additional instructions.';
  const s=data.status==='completed'?'Completed':data.status==='submitted'?'Submitted':'Pending';
  $('#request-status').textContent=s;$('#request-status').className='pill '+s;
- const canConfirm=data.status==='pending'&&data.completion_requirement==='recipient_submission_owner_approval';
+ const isDocument=['document_request','expiration_renewal'].includes(data.request_type);
+ const canConfirm=!isDocument&&data.status==='pending'&&data.completion_requirement==='recipient_submission_owner_approval';
+ $('#upload-section').hidden=!data.upload_allowed;
  $('#confirm-section').hidden=!canConfirm;
- $('#review').textContent=data.status==='completed'?'The business owner has completed this request.':data.status==='submitted'?'Your confirmation was received and is awaiting owner review.':canConfirm?'':'The business owner will confirm completion.';
+ $('#review').textContent=data.status==='completed'?'The business owner has completed this request.':data.status==='submitted'?'Your submission was received and is awaiting owner review.':data.upload_allowed?(data.rejection_note?'Owner review: '+data.rejection_note:''):canConfirm?'':isDocument&&data.completion_requirement==='recipient_submission_owner_approval'?'Document uploads are currently limited to test requests addressed to the verified account owner.':'The business owner will confirm completion.';
 }
 async function refresh(){
  const r=await db.rpc('recipient_request',{p_token:token});if(r.error)throw r.error;show(r.data);
@@ -24,6 +26,22 @@ $('#confirm').addEventListener('click',async()=>{
  try{const r=await db.rpc('confirm_recipient_request',{p_token:token});if(r.error)throw r.error;await refresh();if(!r.data&&!$('#confirm-section').hidden)message('Confirmation could not be saved. Please try again.')}
  catch{message('We could not connect. Refresh the page before trying again.')}
  finally{inProgress=false;$('#confirm').disabled=!$('#attest').checked}
+});
+function updateUploadButton(){ $('#upload').disabled=inProgress||!$('#document').files.length }
+$('#document').addEventListener('change',updateUploadButton);
+$('#upload').addEventListener('click',async()=>{
+ const file=$('#document').files[0];if(inProgress||!file)return;
+ if(!['application/pdf','image/jpeg','image/png'].includes(file.type)||file.size<1||file.size>5242880){message('Choose a PDF, JPEG or PNG no larger than 5 MB.');return}
+ if(!confirm('Submit this fictional test document for owner review?'))return;
+ inProgress=true;updateUploadButton();message('Uploading your test document…');
+ try{
+  const cfg=window.REQUESTFLOW_CONFIG;
+  const r=await fetch(cfg.url+'/functions/v1/upload-test-document',{method:'POST',headers:{apikey:cfg.publishableKey,'Content-Type':file.type,'x-request-token':token},body:file});
+  const result=await r.json();
+  if(!r.ok||!result.submitted){message(result.error||'Upload could not be completed. Refresh before retrying.');return}
+  $('#document').value='';await refresh();
+ }catch{message('Upload could not be confirmed. Refresh the request before trying again.')}
+ finally{inProgress=false;updateUploadButton()}
 });
 (async()=>{
  if(!/^[0-9a-f]{64}$/.test(token)){show(null);return}

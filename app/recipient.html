@@ -31,6 +31,11 @@
  <label class="confirm-check"><input type="checkbox" id="attest">I confirm that I have addressed this request as instructed.</label>
  <button class="primary" id="confirm" disabled>Send confirmation</button>
  </div>
+ <div id="upload-section" hidden>
+ <aside class="notice">Restricted test: submit only a fictional PDF, JPEG or PNG, up to 5 MB. Do not upload personal or confidential documents. The owner must review and approve the file.</aside>
+ <label>Choose a test document<input type="file" id="document" accept="application/pdf,image/jpeg,image/png"></label>
+ <button class="primary" id="upload" disabled>Submit document</button>
+ </div>
  <p id="review" class="muted"></p>
 </div>
 </section>

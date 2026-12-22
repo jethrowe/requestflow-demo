@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
       "View the private request and respond:",
       link,
       "",
-      "This is a restricted test reminder, sent only to your verified DueTandem account address. No actual customers were contacted. No files or payments are collected in this preview.",
+      "This is a restricted test reminder, sent only to your verified DueTandem account address. No actual customers were contacted. Eligible document requests accept fictional test files only. No payments are collected.",
       "",
       "DueTandem",
     ].join("\n");
