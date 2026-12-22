@@ -30,7 +30,7 @@ async function load(){
 }
 async function enter(authUser){
   user=authUser;$('#login').hidden=true;$('#account').textContent=authUser.email||'Signed in';$('#logout').hidden=false;$('#workspace').hidden=false;page('dashboard');
-  try{if(await load()&&!profile){page('settings');msg('First, enter your business name and save your settings.')}}catch(e){msg(err(e))}
+  try{if(await load()){if(!profile){page('settings');msg('First, enter your business name and save your settings.')}const billingReturn=new URLSearchParams(location.search).get('billing');if(billingReturn){page('settings');$('#billing-result').textContent=billingReturn==='returned'?'Returned from Stripe. Awaiting verified payment event.':'Checkout canceled. No successful payment was confirmed.';history.replaceState(null,'',location.pathname);refreshBilling();}}}catch(e){msg(err(e))}
 }
 function empty(node,text){node.append(el('p',text,'empty'))}
 function render(){
@@ -210,13 +210,49 @@ async function sendTestEmail(){
  }catch(e){result.textContent=e.message||'Could not send the test email.'}
  finally{busy=false;b.disabled=false}
 }
+async function refreshBilling(){
+ if(!user)return;
+ const account=user.id;
+ try{
+  const d=check(await db.rpc('get_stripe_test_billing'));
+  if(user?.id!==account)return;
+  const lines=[d.review_required?'Test payment flagged for review':d.subscription_status?'Subscription: '+d.subscription_status.replaceAll('_',' '):d.checkout_started?'Checkout started — awaiting verified Stripe update.':'No test subscription yet.'];
+  if(d.invoice_paid)lines.push('Latest invoice confirmed paid in sandbox.');
+  lines.push('Verified events: '+d.event_count+'.');
+  $('#billing-status').textContent=lines.join(' ');
+  $('#billing-checkout').hidden=!!d.subscription_status||!!d.review_required;
+ }catch{$('#billing-status').textContent='Billing status unavailable. Try refreshing.'}
+}
+async function billingAction(mode){
+ if(busy||!user)return;
+ if(mode==='checkout'&&!confirm('Open Stripe sandbox checkout for the $29 monthly test plan? Use only Stripe test payment details.'))return;
+ busy=true;
+ const btn=$('#billing-'+(mode==='check'?'check':'checkout')),result=$('#billing-result');btn.disabled=true;result.textContent='Connecting to Stripe sandbox…';
+ try{
+  const session=await db.auth.getSession();const token=session.data.session?.access_token;
+  if(session.error||!token)throw Error('Sign in again.');
+  const cfg=window.REQUESTFLOW_CONFIG;
+  const r=await fetch(cfg.url+'/functions/v1/stripe-test-checkout?action='+mode,{method:'POST',headers:{authorization:'Bearer '+token,apikey:cfg.publishableKey,'Content-Type':'application/json'},body:'{}'});
+  const data=await r.json();if(!r.ok)throw Error(data.error||'Test connection unavailable.');
+  if(mode==='check'){result.textContent=data.connected?(data.webhookConfigured?'Stripe sandbox key and webhook secret configured.':'Stripe sandbox connection successful. Webhook signing secret still needed.'):'Connection not confirmed.';}
+  else{
+   const url=new URL(data.url);
+   if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com')throw Error('Unexpected checkout link.');
+   location.assign(url.href);
+  }
+ }catch(e){result.textContent=e.message||'Could not connect to Stripe.'}
+ finally{busy=false;btn.disabled=false}
+}
+$('#billing-check').addEventListener('click',()=>billingAction('check'));
+$('#billing-checkout').addEventListener('click',()=>billingAction('checkout'));
+$('#billing-refresh').addEventListener('click',refreshBilling);
 async function init(){
  try{const cfg=window.REQUESTFLOW_CONFIG;if(!window.supabase||!cfg?.publishableKey)throw Error('SDK unavailable');db=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});const result=await db.auth.getSession();if(result.error)throw result.error;if(result.data.session){const u=await db.auth.getUser();if(!u.error&&u.data.user)await enter(u.data.user);else signedOut()}else signedOut();db.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')signedOut()})}
  catch(e){signedOut();msg('DueTandem could not connect. Refresh this page and try again.')}
 }
 $('#login-form').addEventListener('submit',async e=>{e.preventDefault();if(!db||busy)return;busy=true;const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;msg('');try{const d=data(f);const result=await db.auth.signInWithPassword({email:d.email.trim(),password:d.password});if(result.error)throw result.error;f.reset();await enter(result.data.user)}catch(e){msg('Sign-in failed. Check your email and password, or contact the workspace administrator.')}finally{busy=false;b.disabled=false}});
 $('#logout').addEventListener('click',async()=>{if(busy)return;try{const r=await db.auth.signOut({scope:'local'});if(r.error)throw r.error;signedOut();msg('Signed out.',true)}catch(e){msg(err(e))}});
-document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{msg('');page(b.dataset.page)}));
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{msg('');page(b.dataset.page);if(b.dataset.page==='settings')refreshBilling()}));
 $('#search').addEventListener('input',renderRequests);$('#status-filter').addEventListener('change',renderRequests);
 $('#new-contact').addEventListener('click',()=>contactForm());$('#new-request').addEventListener('click',()=>requestForm());$('#close-modal').addEventListener('click',()=>$('#modal').close());$('#modal').addEventListener('close',()=>{clear($('#modal-body'));$('#modal-error').textContent='';});
 $('#test-email').addEventListener('click',sendTestEmail);
