@@ -27,6 +27,17 @@ Deno.serve(async req=>{
   rpc=supabaseService();claim=await rpc("claim_stripe_test_event",{p_customer:customer,p_event:event.id});
   if(!claim)return reply(503,{retry:true});
   if(claim.ignore)return reply(200,{ignored:true});
+  // A delayed event about a prior terminal checkout must not replace the current
+  // subscription. Risk events still place the owner on hold, even after re-enrollment.
+  const history=Array.isArray(claim.archived)?claim.archived:[];
+  const eventSub=event.type.startsWith("customer.subscription.")?obj.id:event.type.startsWith("invoice.")?objectId(obj.parent?.subscription_details?.subscription||obj.subscription):null;
+  const oldEvent=!risk&&history.some(h=>(event.type.startsWith("checkout.session.")&&h.session_id===obj.id)||(eventSub&&h.subscription_id===eventSub));
+  if(oldEvent){
+   const saved=await rpc("finish_stripe_test_event",{p_owner:claim.owner,p_nonce:claim.nonce,p_event:event.id,p_type:event.type,p_session:null,p_checkout_status:null,p_subscription:null,p_status:null,p_paid:null,p_risk:false});
+   if(!saved)throw Error("Could not record prior checkout event");
+   return reply(200,{received:true,prior_attempt:true});
+  }
+
   if(event.type.startsWith("checkout.session.")){
    session=await stripe.checkout.sessions.retrieve(obj.id);
    if(session.livemode!==false||session.mode!=="subscription"||objectId(session.customer)!==customer||session.client_reference_id!==claim.checkout_op||(claim.checkout_session_id&&claim.checkout_session_id!==session.id))throw Error("Session ownership mismatch");

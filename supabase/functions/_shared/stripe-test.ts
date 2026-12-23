@@ -1,4 +1,4 @@
-import Stripe from "npm:stripe@23.2.0";
+import Stripe from "npm:stripe@23.4.0";
 export const priceId="price_1UpOZt2NveJaOROFFs9xoYO7";
 export const productId="prod_Vr6n97zIDuOhLg";
 export const origin="https://requestflow-live-preview.requestflow-demo.pages.dev";
@@ -7,7 +7,7 @@ export const objectId=v=>typeof v==="string"?v:v?.id||null;
 export function stripeClient(){
  const key=Deno.env.get("STRIPE_TEST_API_KEY");
  if(!key?.startsWith("rk_test_"))throw Error("Sandbox restricted key required");
- return new Stripe(key,{apiVersion:"2026-11-18.endive",httpClient:Stripe.createFetchHttpClient(),maxNetworkRetries:1,timeout:10000});
+ return new Stripe(key,{apiVersion:"2026-12-16.endive",httpClient:Stripe.createFetchHttpClient(),maxNetworkRetries:1,timeout:10000});
 }
 export const cryptoProvider=()=>Stripe.createSubtleCryptoProvider();
 export function webhookSecret(){

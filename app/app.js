@@ -235,7 +235,8 @@ async function refreshBilling(){
   lines.push('Verified events: '+d.event_count+'.');
   lines.push(workspaceAccess?.developer_exempt?'Developer test access enabled.':workspaceAccess?.allowed?'Workspace access unlocked.':'Paid workspace features locked.');
   $('#billing-status').textContent=lines.join(' ');
-  $('#billing-checkout').hidden=!!d.subscription_status||!!d.review_required;
+  $('#billing-checkout').hidden=(!!d.subscription_status&&!d.can_restart)||!!d.review_required;
+  $('#billing-checkout').textContent=d.can_restart?'Restart test subscription':'Start test checkout';
   $('#billing-portal').hidden=!d.subscription_status;$('#billing-portal-help').hidden=!d.subscription_status;
  }catch{if(user?.id===account){workspaceAccess=null;renderAccess();$('#billing-portal').hidden=true;$('#billing-portal-help').hidden=true;$('#billing-status').textContent='Billing status unavailable. Try refreshing.'}}
 }
