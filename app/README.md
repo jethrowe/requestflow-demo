@@ -3,7 +3,7 @@
 Production marketing and the browser-only demo remain unchanged. This standalone app under /app/ uses Supabase Auth and owner-scoped database tables.
 
 ## Test access
-- Supabase new-user self-registration is disabled. A confirmed test account was provisioned; never share or commit its credentials.
+- Supabase public self-registration remains disabled. Invite-only activation and password recovery use emailed one-time codes, not clickable bearer links. Configure custom SMTP and the invite/recovery Auth templates to include the six-digit Token variable. A verified invite or recovery code establishes a session used to set a unique password; after password setup, global sign-out revokes refresh sessions and the user signs in again. The browser retains only a session-scoped password setup marker. A confirmed test account was provisioned; never share or commit credentials.
 - Configure the project URL and client publishable key only. Never use a secret/service-role key.
 - Sign in, save business preferences, create fictional contacts and requests, and check persisted data, completion, reopening, recurrence, and mobile layout.
 
@@ -21,3 +21,5 @@ A private request-documents bucket accepts PDF/JPEG/PNG up to 5 MB. Only a pendi
 
 ## Stripe sandbox billing
 The sandbox Standard plan is $29 USD monthly, business SaaS, exclusive tax via Stripe Managed Payments. No real payments or billing-based workspace gating are enabled. Use only a restricted sandbox key in Supabase Edge Function Secrets (STRIPE_TEST_API_KEY) and the dedicated Stripe webhook signing secret (STRIPE_TEST_WEBHOOK_SECRET). The server verifies the fixed test price and creates an owner-bound customer and one Checkout Session with durable idempotency. Webhooks verify raw signatures and reject live events, serially reconcile the current subscription and invoice, and record processed event IDs. Refund, dispute and early fraud warnings flag the account for review. Subscription management and actual access enforcement, signup, live tax/merchant verification, plan limits, cancellation and security review are still future production work. Expired or ambiguous checkout attempts require admin review; no automatic second subscription is created.
+
+Invite-only testing: configure the Auth Site URL as the staging /app/ URL, send a dashboard invitation to a second address controlled by the owner, verify its code using Activate an invited account, choose a new unique password, and sign in. Use fictional data. Self-registration remains disabled until abuse prevention, billing entitlements, and public launch review are complete. Test the recovery flow separately.

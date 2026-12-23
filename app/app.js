@@ -3,7 +3,8 @@ const $=s=>document.querySelector(s);
 const types={approval:'Approval',document_request:'Document request',payment_reminder:'Payment reminder',task:'Task',expiration_renewal:'Expiration renewal',other:'Other'};
 const recurrences={never:'Never',weekly:'Weekly',monthly:'Monthly',quarterly:'Quarterly',annually:'Annually'};
 const requirements={owner_confirmation:'Owner confirmation',recipient_submission_owner_approval:'Recipient submission and owner approval'};
-let db, user=null, profile=null, contacts=[], requests=[], activity=[], busy=false, generation=0;
+let db, user=null, profile=null, contacts=[], requests=[], activity=[], busy=false, generation=0, authMode=null;
+const authMarker='duetandem_password_setup';
 const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node};
 const append=(node,...children)=>{node.append(...children);return node};
 const button=(label,fn,cls='outline')=>{const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b};
@@ -16,7 +17,7 @@ function isDocument(r){return ['document_request','expiration_renewal'].includes
 function status(r){return r.status==='completed'?'Completed':r.status==='submitted'?'Submitted':r.due_date<today()?'Overdue':'Pending'}
 function contactFor(r){return contacts.find(c=>c.id===r.contact_id)||{name:'Unknown contact',company:'',email:''}}
 function page(name){document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==name);document.querySelectorAll('nav button').forEach(b=>{b.classList.toggle('active',b.dataset.page===name);b.setAttribute('aria-current',b.dataset.page===name?'page':'false')})}
-function signedOut(){generation++;user=null;profile=null;contacts=[];requests=[];activity=[];$('#workspace').hidden=true;$('#logout').hidden=true;$('#account').textContent='';$('#login').hidden=false;$('#modal').close();document.querySelectorAll('#request-list,#contact-list,#recent-activity,#activity-list,#stats').forEach(clear)}
+function signedOut(){generation++;user=null;profile=null;contacts=[];requests=[];activity=[];$('#workspace').hidden=true;$('#logout').hidden=true;$('#account').textContent='';$('#login').hidden=false;$('#auth-flow').hidden=true;authMode=null;$('#modal').close();document.querySelectorAll('#request-list,#contact-list,#recent-activity,#activity-list,#stats').forEach(clear)}
 async function load(){
   const token=++generation;
   const results=await Promise.all([
@@ -246,11 +247,59 @@ async function billingAction(mode){
 $('#billing-check').addEventListener('click',()=>billingAction('check'));
 $('#billing-checkout').addEventListener('click',()=>billingAction('checkout'));
 $('#billing-refresh').addEventListener('click',refreshBilling);
-async function init(){
- try{const cfg=window.REQUESTFLOW_CONFIG;if(!window.supabase||!cfg?.publishableKey)throw Error('SDK unavailable');db=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});const result=await db.auth.getSession();if(result.error)throw result.error;if(result.data.session){const u=await db.auth.getUser();if(!u.error&&u.data.user)await enter(u.data.user);else signedOut()}else signedOut();db.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')signedOut()})}
- catch(e){signedOut();msg('DueTandem could not connect. Refresh this page and try again.')}
+function showAuth(mode,email=''){
+ authMode=mode;$('#login').hidden=true;$('#workspace').hidden=true;$('#auth-flow').hidden=false;
+ $('#reset-code-form').hidden=mode!=='request-reset';$('#verify-code-form').hidden=!['invite','recovery'].includes(mode);$('#new-password-form').hidden=mode!=='password';
+ $('#auth-title').textContent=mode==='invite'?'Activate your account':mode==='request-reset'?'Recover your account':mode==='recovery'?'Enter recovery code':'Choose a new password';
+ $('#auth-description').textContent=mode==='invite'?'Enter the email address and one-time code in your DueTandem invitation.':mode==='request-reset'?'Enter your account email to request a one-time recovery code.':mode==='recovery'?'If that email has an account, a recovery code is on its way. Check your inbox and spam folder.':'Your email is verified. Choose a strong, unique password.';
+ if(email&&mode==='recovery')$('#verify-code-form').email.value=email;
 }
-$('#login-form').addEventListener('submit',async e=>{e.preventDefault();if(!db||busy)return;busy=true;const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;msg('');try{const d=data(f);const result=await db.auth.signInWithPassword({email:d.email.trim(),password:d.password});if(result.error)throw result.error;f.reset();await enter(result.data.user)}catch(e){msg('Sign-in failed. Check your email and password, or contact the workspace administrator.')}finally{busy=false;b.disabled=false}});
+async function authOperation(form,fn){
+ if(busy||!db)return;busy=true;const submit=form.querySelector('button[type=submit]');submit.disabled=true;$('#auth-back').disabled=true;msg('');
+ try{await fn(data(form))}catch(e){msg(e?.userMessage||'Unable to continue. Check your details or try again later.')}finally{busy=false;submit.disabled=false;$('#auth-back').disabled=false}
+}
+function authError(message){return {userMessage:message}}
+$('#invite-start').addEventListener('click',()=>{if(!busy){msg('');$('#verify-code-form').reset();showAuth('invite')}});
+$('#reset-start').addEventListener('click',()=>{if(!busy){msg('');$('#reset-code-form').reset();showAuth('request-reset')}});
+$('#reset-code-form').addEventListener('submit',e=>{e.preventDefault();authOperation(e.currentTarget,async d=>{
+ const email=d.email.trim().toLowerCase();await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/app/'});
+ $('#verify-code-form').reset();showAuth('recovery',email);
+})});
+$('#verify-code-form').addEventListener('submit',e=>{e.preventDefault();authOperation(e.currentTarget,async d=>{
+ if(!['invite','recovery'].includes(authMode))throw authError('Start again from the sign-in screen.');
+ const type=authMode;const result=await db.auth.verifyOtp({email:d.email.trim().toLowerCase(),token:d.code.trim(),type});
+ if(result.error||!result.data.user?.email_confirmed_at||!result.data.session)throw authError('The code is incorrect, expired, or already used. Request a new code or contact the administrator.');
+ sessionStorage.setItem(authMarker,result.data.user.id);
+ $('#verify-code-form').reset();$('#new-password-form').reset();showAuth('password');
+})});
+$('#new-password-form').addEventListener('submit',e=>{e.preventDefault();authOperation(e.currentTarget,async d=>{
+ if(authMode!=='password')throw authError('Verify your email first.');
+ if(d.password!==d.confirm_password)throw authError('Passwords do not match.');
+ const u=await db.auth.getUser();if(u.error||!u.data.user||u.data.user.id!==sessionStorage.getItem(authMarker))throw authError('Verification has expired. Start again.');
+ const r=await db.auth.updateUser({password:d.password});if(r.error)throw authError('Password could not be saved. Choose a different strong password.');
+ $('#new-password-form').reset();
+ const logout=await db.auth.signOut({scope:'global'});if(logout.error){msg('Your password was updated, but other sessions could not be revoked. Try again or contact support.');return}
+ sessionStorage.removeItem(authMarker);signedOut();msg('Password saved. Sign in with your email and new password.',true);
+})});
+$('#auth-back').addEventListener('click',async()=>{
+ if(busy)return;
+ if(authMode==='password'){
+  if(!confirm('Cancel password setup? You may need a new recovery code.'))return;
+  const r=await db.auth.signOut({scope:'local'});if(r.error){msg('Could not sign out. Please try again.');return}
+ }
+ sessionStorage.removeItem(authMarker);$('#verify-code-form').reset();$('#new-password-form').reset();signedOut();msg('');
+});
+async function init(){
+ try{const cfg=window.REQUESTFLOW_CONFIG;if(!window.supabase||!cfg?.publishableKey)throw Error('SDK unavailable');db=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});const result=await db.auth.getSession();if(result.error)throw result.error;
+ if(result.data.session){
+  const u=await db.auth.getUser();
+  if(!u.error&&u.data.user?.email_confirmed_at){if(sessionStorage.getItem(authMarker)===u.data.user.id)showAuth('password');else{sessionStorage.removeItem(authMarker);await enter(u.data.user)}}
+  else{await db.auth.signOut({scope:'local'});sessionStorage.removeItem(authMarker);signedOut()}
+ }else{sessionStorage.removeItem(authMarker);signedOut()}
+ db.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){sessionStorage.removeItem(authMarker);signedOut()}});
+ }catch(e){signedOut();msg('DueTandem could not connect. Refresh this page and try again.')}
+}
+$('#login-form').addEventListener('submit',async e=>{e.preventDefault();if(!db||busy)return;busy=true;const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;msg('');try{const d=data(f);const result=await db.auth.signInWithPassword({email:d.email.trim(),password:d.password});if(result.error||!result.data.user?.email_confirmed_at)throw Error('Verification required');sessionStorage.removeItem(authMarker);f.reset();await enter(result.data.user)}catch(e){msg('Sign-in failed. Check your email and password, or contact the workspace administrator.')}finally{busy=false;b.disabled=false}});
 $('#logout').addEventListener('click',async()=>{if(busy)return;try{const r=await db.auth.signOut({scope:'local'});if(r.error)throw r.error;signedOut();msg('Signed out.',true)}catch(e){msg(err(e))}});
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{msg('');page(b.dataset.page);if(b.dataset.page==='settings')refreshBilling()}));
 $('#search').addEventListener('input',renderRequests);$('#status-filter').addEventListener('change',renderRequests);

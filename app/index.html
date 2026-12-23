@@ -24,7 +24,32 @@
 <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
 <button class="primary" type="submit">Sign in</button>
 </form>
-<p class="muted small">Testing preview. Access requires a provisioned test account.</p>
+<div class="auth-options">
+<button type="button" class="outline" id="invite-start">Activate an invited account</button>
+<button type="button" class="outline" id="reset-start">Forgot password?</button>
+</div>
+<p class="muted small">Invitation-only testing preview. Public registration and real payments are not enabled.</p>
+</section>
+<section id="auth-flow" class="login card" hidden>
+<div class="eyebrow">Secure account access</div>
+<h1 id="auth-title">Activate your account</h1>
+<p id="auth-description"></p>
+<form id="reset-code-form" hidden>
+<label>Email<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+<button type="submit" class="primary">Send recovery code</button>
+</form>
+<form id="verify-code-form" hidden>
+<label>Email<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+<label>One-time code<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" required></label>
+<button type="submit" class="primary">Verify code</button>
+</form>
+<form id="new-password-form" hidden>
+<label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+<label>Confirm password<input name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+<p class="muted small">Use a unique password of at least 12 characters. A password manager can generate and save it.</p>
+<button type="submit" class="primary">Save password</button>
+</form>
+<button type="button" class="outline auth-back" id="auth-back">Back to sign in</button>
 </section>
 <div id="message" role="status" aria-live="polite"></div>
 <section id="workspace" hidden>

@@ -3,3 +3,5 @@
 .recipient-card{max-width:600px;margin:4vh auto 1rem}.recipient-footer{text-align:center;max-width:600px;margin:auto}.confirm-check{flex-direction:row;align-items:flex-start;margin:1rem 0}.confirm-check input{width:1.15rem;height:1.15rem;flex:none;margin:.2rem 0}.recipient-card #confirm{width:100%}
 
 .reminder-test{margin-top:1.3rem;padding:1rem;border:1px solid #dbeafe;background:#f8fbff;border-radius:10px}.reminder-test h2{margin-bottom:.45rem}.reminder-test .actions{margin:.7rem 0}.reminder-test p:last-child{margin-top:.7rem;margin-bottom:0}
+
+.auth-options{display:grid;gap:.65rem;margin:1rem 0}.auth-back{width:100%;margin-top:1rem}.auth-options button{width:100%}#auth-flow input[name="code"]{font-variant-numeric:tabular-nums;letter-spacing:.1em}
