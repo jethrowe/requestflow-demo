@@ -234,6 +234,7 @@ async function refreshBilling(){
   if(d.invoice_paid)lines.push('Latest invoice confirmed paid in sandbox.');
   if(d.paid_through)lines.push('Verified paid period ends '+new Date(d.paid_through).toLocaleDateString('en-US',{timeZone:profile?.timezone||'America/Chicago'})+'.');
   lines.push('Verified events: '+d.event_count+'.');
+  if(d.last_reconciled_at)lines.push('Last Stripe check: '+new Date(d.last_reconciled_at).toLocaleString('en-US',{timeZone:profile?.timezone||'America/Chicago'})+'.');
   lines.push(workspaceAccess?.developer_exempt?'Developer test access enabled.':workspaceAccess?.allowed?'Workspace access unlocked.':'Paid workspace features locked.');
   $('#billing-status').textContent=lines.join(' ');
   $('#billing-checkout').hidden=(!!d.subscription_status&&!d.can_restart)||!!d.review_required;
