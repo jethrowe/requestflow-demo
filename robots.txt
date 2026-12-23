@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://duetandem.com/sitemap.xml
