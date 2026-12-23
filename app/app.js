@@ -17,7 +17,7 @@ function isDocument(r){return ['document_request','expiration_renewal'].includes
 function status(r){return r.status==='completed'?'Completed':r.status==='submitted'?'Submitted':r.due_date<today()?'Overdue':'Pending'}
 function contactFor(r){return contacts.find(c=>c.id===r.contact_id)||{name:'Unknown contact',company:'',email:''}}
 function page(name){document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==name);document.querySelectorAll('nav button').forEach(b=>{b.classList.toggle('active',b.dataset.page===name);b.setAttribute('aria-current',b.dataset.page===name?'page':'false')})}
-function signedOut(){generation++;user=null;profile=null;contacts=[];requests=[];activity=[];workspaceAccess=null;$('#workspace').hidden=true;$('#logout').hidden=true;$('#account').textContent='';$('#login').hidden=false;$('#auth-flow').hidden=true;authMode=null;$('#modal').close();document.querySelectorAll('#request-list,#contact-list,#recent-activity,#activity-list,#stats').forEach(clear)}
+function signedOut(){$('#billing-portal').hidden=true;$('#billing-portal-help').hidden=true;generation++;user=null;profile=null;contacts=[];requests=[];activity=[];workspaceAccess=null;$('#workspace').hidden=true;$('#logout').hidden=true;$('#account').textContent='';$('#login').hidden=false;$('#auth-flow').hidden=true;authMode=null;$('#modal').close();document.querySelectorAll('#request-list,#contact-list,#recent-activity,#activity-list,#stats').forEach(clear)}
 async function load(){
   const token=++generation;
   const results=await Promise.all([
@@ -32,7 +32,7 @@ async function load(){
 }
 async function enter(authUser){
   user=authUser;$('#login').hidden=true;$('#account').textContent=authUser.email||'Signed in';$('#logout').hidden=false;$('#workspace').hidden=false;page('dashboard');
-  try{if(await load()){if(!profile){page('settings');msg('First, enter your business name and save your settings.')}const billingReturn=new URLSearchParams(location.search).get('billing');if(billingReturn){page('settings');$('#billing-result').textContent=billingReturn==='returned'?'Returned from Stripe. Awaiting verified payment event.':'Checkout canceled. No successful payment was confirmed.';history.replaceState(null,'',location.pathname);refreshBilling();}}}catch(e){msg(err(e))}
+  try{if(await load()){if(!profile){page('settings');msg('First, enter your business name and save your settings.')}const billingReturn=new URLSearchParams(location.search).get('billing');if(billingReturn){page('settings');$('#billing-result').textContent=billingReturn==='returned'?'Returned from Stripe. Awaiting verified payment event.':billingReturn==='portal'?'Returned from the billing portal. Checking verified subscription status.':'Checkout canceled. No successful payment was confirmed.';history.replaceState(null,'',location.pathname);refreshBilling();}}}catch(e){msg(err(e))}
 }
 function empty(node,text){node.append(el('p',text,'empty'))}
 function renderAccess(){
@@ -236,7 +236,8 @@ async function refreshBilling(){
   lines.push(workspaceAccess?.developer_exempt?'Developer test access enabled.':workspaceAccess?.allowed?'Workspace access unlocked.':'Paid workspace features locked.');
   $('#billing-status').textContent=lines.join(' ');
   $('#billing-checkout').hidden=!!d.subscription_status||!!d.review_required;
- }catch{if(user?.id===account){workspaceAccess=null;renderAccess();$('#billing-status').textContent='Billing status unavailable. Try refreshing.'}}
+  $('#billing-portal').hidden=!d.subscription_status;$('#billing-portal-help').hidden=!d.subscription_status;
+ }catch{if(user?.id===account){workspaceAccess=null;renderAccess();$('#billing-portal').hidden=true;$('#billing-portal-help').hidden=true;$('#billing-status').textContent='Billing status unavailable. Try refreshing.'}}
 }
 async function billingAction(mode){
  if(busy||!user)return;
@@ -261,6 +262,7 @@ async function billingAction(mode){
 $('#billing-check').addEventListener('click',()=>billingAction('check'));
 $('#billing-checkout').addEventListener('click',()=>billingAction('checkout'));
 $('#billing-refresh').addEventListener('click',refreshBilling);
+$('#billing-portal').addEventListener('click',()=>{if(user&&!$('#billing-portal').hidden)location.assign('https://billing.stripe.com/p/login/test_5kQ8wIbUa5mG8f7dPO97G00')});
 $('#open-billing').addEventListener('click',()=>{page('settings');refreshBilling();$('#billing-test').scrollIntoView({behavior:'smooth',block:'start'})});
 function showAuth(mode,email=''){
  authMode=mode;$('#login').hidden=true;$('#workspace').hidden=true;$('#auth-flow').hidden=false;
