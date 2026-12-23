@@ -3,39 +3,47 @@ const $=s=>document.querySelector(s);
 const types={approval:'Approval',document_request:'Document request',payment_reminder:'Payment reminder',task:'Task',expiration_renewal:'Expiration renewal',other:'Other'};
 const recurrences={never:'Never',weekly:'Weekly',monthly:'Monthly',quarterly:'Quarterly',annually:'Annually'};
 const requirements={owner_confirmation:'Owner confirmation',recipient_submission_owner_approval:'Recipient submission and owner approval'};
-let db, user=null, profile=null, contacts=[], requests=[], activity=[], busy=false, generation=0, authMode=null;
+let db, user=null, profile=null, contacts=[], requests=[], activity=[], busy=false, generation=0, authMode=null, workspaceAccess=null;
 const authMarker='duetandem_password_setup';
 const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node};
 const append=(node,...children)=>{node.append(...children);return node};
 const button=(label,fn,cls='outline')=>{const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b};
 const clear=(node)=>node.replaceChildren();
 const msg=(text='',success=false)=>{const n=$('#message');n.textContent=text;n.className=success?'success':''};
-const err=(e)=>{console.error('DueTandem operation failed',e?.code||e?.name||'unknown');return e?.code==='DOCUMENT_RETENTION'?'Delete all stored documents before deleting this request.':e?.code==='23505'?'A contact with that email already exists.':e?.code==='23503'?'This contact is in use by a request. Delete or reassign its requests first.':e?.code==='PGRST301'?'Your session has expired. Please sign in again.':'Unable to complete that action. Check your connection and try again.'};
+const err=(e)=>{console.error('DueTandem operation failed',e?.code||e?.name||'unknown');return e?.code==='42501'?'Access denied. Check your test subscription in Settings.':e?.code==='DOCUMENT_RETENTION'?'Delete all stored documents before deleting this request.':e?.code==='23505'?'A contact with that email already exists.':e?.code==='23503'?'This contact is in use by a request. Delete or reassign its requests first.':e?.code==='PGRST301'?'Your session has expired. Please sign in again.':'Unable to complete that action. Check your connection and try again.'};
 function check(result){if(result.error)throw result.error;return result.data}
 function today(){const tz=profile?.timezone||'America/Chicago';const parts=new Intl.DateTimeFormat('en-US',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:tz}).formatToParts(new Date());return ['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-')}
 function isDocument(r){return ['document_request','expiration_renewal'].includes(r.request_type)}
 function status(r){return r.status==='completed'?'Completed':r.status==='submitted'?'Submitted':r.due_date<today()?'Overdue':'Pending'}
 function contactFor(r){return contacts.find(c=>c.id===r.contact_id)||{name:'Unknown contact',company:'',email:''}}
 function page(name){document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==name);document.querySelectorAll('nav button').forEach(b=>{b.classList.toggle('active',b.dataset.page===name);b.setAttribute('aria-current',b.dataset.page===name?'page':'false')})}
-function signedOut(){generation++;user=null;profile=null;contacts=[];requests=[];activity=[];$('#workspace').hidden=true;$('#logout').hidden=true;$('#account').textContent='';$('#login').hidden=false;$('#auth-flow').hidden=true;authMode=null;$('#modal').close();document.querySelectorAll('#request-list,#contact-list,#recent-activity,#activity-list,#stats').forEach(clear)}
+function signedOut(){generation++;user=null;profile=null;contacts=[];requests=[];activity=[];workspaceAccess=null;$('#workspace').hidden=true;$('#logout').hidden=true;$('#account').textContent='';$('#login').hidden=false;$('#auth-flow').hidden=true;authMode=null;$('#modal').close();document.querySelectorAll('#request-list,#contact-list,#recent-activity,#activity-list,#stats').forEach(clear)}
 async function load(){
   const token=++generation;
   const results=await Promise.all([
     db.from('business_profiles').select('business_name,timezone,default_reminder_days').maybeSingle(),
     db.from('contacts').select('id,name,company,email,created_at').order('name'),
     db.from('requests').select('id,contact_id,title,request_type,due_date,reminder_days,recurrence,escalation_days,completion_requirement,instructions,status,completed_at,created_at').order('created_at',{ascending:false}),
-    db.from('request_activity').select('id,request_title,event_type,created_at').order('created_at',{ascending:false}).limit(100)
+    db.from('request_activity').select('id,request_title,event_type,created_at').order('created_at',{ascending:false}).limit(100),
+    db.rpc('get_test_workspace_access')
   ]);
   if(token!==generation||!user)return false;
-  [profile,contacts,requests,activity]=results.map(check);render();return true;
+  [profile,contacts,requests,activity]=results.slice(0,4).map(check);workspaceAccess=results[4].error?null:results[4].data;render();return true;
 }
 async function enter(authUser){
   user=authUser;$('#login').hidden=true;$('#account').textContent=authUser.email||'Signed in';$('#logout').hidden=false;$('#workspace').hidden=false;page('dashboard');
   try{if(await load()){if(!profile){page('settings');msg('First, enter your business name and save your settings.')}const billingReturn=new URLSearchParams(location.search).get('billing');if(billingReturn){page('settings');$('#billing-result').textContent=billingReturn==='returned'?'Returned from Stripe. Awaiting verified payment event.':'Checkout canceled. No successful payment was confirmed.';history.replaceState(null,'',location.pathname);refreshBilling();}}}catch(e){msg(err(e))}
 }
 function empty(node,text){node.append(el('p',text,'empty'))}
+function renderAccess(){
+ const notice=$('#access-notice');notice.hidden=workspaceAccess?.allowed===true && !workspaceAccess?.developer_exempt;
+ $('#access-title').textContent=workspaceAccess?.developer_exempt?'Original owner · developer test access':workspaceAccess===null?'Subscription status unavailable':'Activate your test subscription';
+ $('#access-detail').textContent=workspaceAccess?.developer_exempt?'Your original workspace is available for testing, regardless of sandbox billing.':workspaceAccess===null?'Refresh billing status to verify access before creating or editing requests.':'Subscribe in Settings to unlock requests, contacts, links and reminders. Existing records can still be viewed and deleted.';
+ $('#open-billing').hidden=workspaceAccess?.developer_exempt===true;
+}
+function gateFeature(){if(workspaceAccess?.allowed===true)return true;const m='An active, paid sandbox subscription is required. Open Settings to start checkout or refresh billing status.';if($('#modal').open)$('#modal-error').textContent=m;else{page('settings');refreshBilling();msg(m)}return false}
 function render(){
-  $('#welcome').textContent=profile?.business_name||'Your business workspace';
+  renderAccess();  $('#welcome').textContent=profile?.business_name||'Your business workspace';
   const sf=$('#settings-form');sf.business_name.value=profile?.business_name||'';sf.timezone.value=profile?.timezone||'America/Chicago';sf.default_reminder_days.value=profile?.default_reminder_days||3;
   renderRequests();renderContacts();renderActivity($('#recent-activity'),activity.slice(0,5));renderActivity($('#activity-list'),activity);
 }
@@ -64,13 +72,14 @@ async function action(fn,{inside=false,close=false,success='Saved.'}={}){
  finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
 }
 function formModal(title,fields,save){const f=el('form');f.append(...fields);const submit=el('button','Save','primary');submit.type='submit';f.append(submit);f.addEventListener('submit',e=>{e.preventDefault();action(()=>save(data(f)),{inside:true,close:true})});modal(title,f)}
-function contactForm(c=null){formModal(c?'Edit contact':'Add contact',[
+function contactForm(c=null){if(!gateFeature())return;formModal(c?'Edit contact':'Add contact',[
  field('name','Name',c?.name,{required:true,maxLength:150}),
  field('company','Company',c?.company,{maxLength:150}),
  field('email','Email',c?.email,{required:true,type:'email',maxLength:254})
 ],async d=>{d.name=d.name.trim();d.company=d.company.trim();d.email=d.email.trim().toLowerCase();check(await(c?db.from('contacts').update(d).eq('id',c.id):db.from('contacts').insert(d)))})}
 function deleteContact(c){if(requests.some(r=>r.contact_id===c.id)){msg('This contact has requests. Delete or reassign those requests first.');return}if(confirm('Delete contact '+c.name+'?'))action(async()=>check(await db.from('contacts').delete().eq('id',c.id)),{success:'Contact deleted.'})}
 function requestForm(r=null,repeat=false){
+ if(!gateFeature())return;
  if(!profile){page('settings');msg('Save your business settings first.');return}
  if(!contacts.length){page('contacts');contactForm();return}
  const copy=repeat;const existing=r&&!copy;const due=copy?nextDate(r.due_date,r.recurrence):r?.due_date||today();
@@ -94,6 +103,7 @@ function reminderPanel(r){
    info.textContent=result.enabled?'Scheduled. Next check: '+date(result.next_send_at)+'.':result.attempt_count>=3?'Three-attempt test limit reached.':'No active test schedule.';
    if(result.enabled)actions.append(button('Pause test reminders',()=>action(async()=>check(await db.rpc('pause_test_reminders',{p_request_id:r.id})),{inside:true,close:true,success:'Future test reminders paused.'})));
    else if(eligible&&result.attempt_count<3)actions.append(button('Enable test reminders',()=>{
+    if(!gateFeature())return;
     if(!confirm('Send the first test reminder to your signed-in email soon, then repeat at the request interval while pending (maximum three attempts)?'))return;
     action(async()=>check(await db.rpc('enable_test_reminders',{p_request_id:r.id})),{inside:true,close:true,success:'Test reminders scheduled. The first is normally sent within a few minutes.'});
    },'primary'));
@@ -178,6 +188,7 @@ function viewRequest(r){
  actions.append(button('Delete',()=>{if(confirm('Delete this request?'))action(async()=>{const result=await db.from('requests').delete().eq('id',r.id);if(result.error?.code==='23503'){throw {code:'DOCUMENT_RETENTION'}}check(result)},{inside:true,close:true,success:'Request deleted.'})},'danger'));box.append(actions,documentPanel(r),reminderPanel(r));modal(r.title,box);
 }
 async function createLink(r){
+ if(!gateFeature())return;
  if(busy||!confirm('Create a private link valid for 30 days? Any previous link for this request will stop working.'))return;
  busy=true;$('#modal-error').textContent='';
  try{
@@ -196,7 +207,7 @@ function revokeLink(r){
  if(!confirm('Revoke any existing private link for this request?'))return;
  action(async()=>check(await db.rpc('revoke_recipient_link',{p_request_id:r.id})),{inside:true,close:true,success:'Private link revoked.'})
 }
-function changeStatus(r,st,inside=false){action(async()=>check(await db.from('requests').update({status:st}).eq('id',r.id)),{inside,close:inside,success:st==='completed'?'Request completed.':'Request reopened.'})}
+function changeStatus(r,st,inside=false){if(!gateFeature())return;action(async()=>check(await db.from('requests').update({status:st}).eq('id',r.id)),{inside,close:inside,success:st==='completed'?'Request completed.':'Request reopened.'})}
 async function sendTestEmail(){
  if(busy||!user)return;
  if(!confirm('Send one test email to your signed-in account? No customers will be contacted.'))return;
@@ -215,14 +226,17 @@ async function refreshBilling(){
  if(!user)return;
  const account=user.id;
  try{
-  const d=check(await db.rpc('get_stripe_test_billing'));
+  const pair=await Promise.all([db.rpc('get_stripe_test_billing'),db.rpc('get_test_workspace_access')]);
   if(user?.id!==account)return;
+  workspaceAccess=pair[1].error?null:pair[1].data;renderAccess();
+  const d=check(pair[0]);
   const lines=[d.review_required?'Test payment flagged for review':d.subscription_status?'Subscription: '+d.subscription_status.replaceAll('_',' '):d.checkout_started?'Checkout started — awaiting verified Stripe update.':'No test subscription yet.'];
   if(d.invoice_paid)lines.push('Latest invoice confirmed paid in sandbox.');
   lines.push('Verified events: '+d.event_count+'.');
+  lines.push(workspaceAccess?.developer_exempt?'Developer test access enabled.':workspaceAccess?.allowed?'Workspace access unlocked.':'Paid workspace features locked.');
   $('#billing-status').textContent=lines.join(' ');
   $('#billing-checkout').hidden=!!d.subscription_status||!!d.review_required;
- }catch{$('#billing-status').textContent='Billing status unavailable. Try refreshing.'}
+ }catch{if(user?.id===account){workspaceAccess=null;renderAccess();$('#billing-status').textContent='Billing status unavailable. Try refreshing.'}}
 }
 async function billingAction(mode){
  if(busy||!user)return;
@@ -247,6 +261,7 @@ async function billingAction(mode){
 $('#billing-check').addEventListener('click',()=>billingAction('check'));
 $('#billing-checkout').addEventListener('click',()=>billingAction('checkout'));
 $('#billing-refresh').addEventListener('click',refreshBilling);
+$('#open-billing').addEventListener('click',()=>{page('settings');refreshBilling();$('#billing-test').scrollIntoView({behavior:'smooth',block:'start'})});
 function showAuth(mode,email=''){
  authMode=mode;$('#login').hidden=true;$('#workspace').hidden=true;$('#auth-flow').hidden=false;
  $('#reset-code-form').hidden=mode!=='request-reset';$('#verify-code-form').hidden=!['invite','recovery'].includes(mode);$('#new-password-form').hidden=mode!=='password';

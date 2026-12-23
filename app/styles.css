@@ -5,3 +5,5 @@
 .reminder-test{margin-top:1.3rem;padding:1rem;border:1px solid #dbeafe;background:#f8fbff;border-radius:10px}.reminder-test h2{margin-bottom:.45rem}.reminder-test .actions{margin:.7rem 0}.reminder-test p:last-child{margin-top:.7rem;margin-bottom:0}
 
 .auth-options{display:grid;gap:.65rem;margin:1rem 0}.auth-back{width:100%;margin-top:1rem}.auth-options button{width:100%}#auth-flow input[name="code"]{font-variant-numeric:tabular-nums;letter-spacing:.1em}
+
+#access-notice p{margin:.3rem 0 .65rem}#access-notice button{font-size:.86rem}
