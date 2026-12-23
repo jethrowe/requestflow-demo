@@ -232,6 +232,7 @@ async function refreshBilling(){
   const d=check(pair[0]);
   const lines=[d.review_required?'Test payment flagged for review':d.subscription_status?'Subscription: '+d.subscription_status.replaceAll('_',' '):d.checkout_started?'Checkout started — awaiting verified Stripe update.':'No test subscription yet.'];
   if(d.invoice_paid)lines.push('Latest invoice confirmed paid in sandbox.');
+  if(d.paid_through)lines.push('Verified paid period ends '+new Date(d.paid_through).toLocaleDateString('en-US',{timeZone:profile?.timezone||'America/Chicago'})+'.');
   lines.push('Verified events: '+d.event_count+'.');
   lines.push(workspaceAccess?.developer_exempt?'Developer test access enabled.':workspaceAccess?.allowed?'Workspace access unlocked.':'Paid workspace features locked.');
   $('#billing-status').textContent=lines.join(' ');

@@ -33,7 +33,7 @@ Deno.serve(async req=>{
   const eventSub=event.type.startsWith("customer.subscription.")?obj.id:event.type.startsWith("invoice.")?objectId(obj.parent?.subscription_details?.subscription||obj.subscription):null;
   const oldEvent=!risk&&history.some(h=>(event.type.startsWith("checkout.session.")&&h.session_id===obj.id)||(eventSub&&h.subscription_id===eventSub));
   if(oldEvent){
-   const saved=await rpc("finish_stripe_test_event",{p_owner:claim.owner,p_nonce:claim.nonce,p_event:event.id,p_type:event.type,p_session:null,p_checkout_status:null,p_subscription:null,p_status:null,p_paid:null,p_risk:false});
+   const saved=await rpc("finish_stripe_test_event_with_period",{p_owner:claim.owner,p_nonce:claim.nonce,p_event:event.id,p_type:event.type,p_session:null,p_checkout_status:null,p_subscription:null,p_status:null,p_paid:null,p_risk:false,p_paid_through:null});
    if(!saved)throw Error("Could not record prior checkout event");
    return reply(200,{received:true,prior_attempt:true});
   }
@@ -46,7 +46,7 @@ Deno.serve(async req=>{
   else if(event.type.startsWith("invoice.")){subId=objectId(obj.parent?.subscription_details?.subscription||obj.subscription)}
   else if(risk){subId=claim.subscription_id;}
   if(!subId&&claim.subscription_id)subId=claim.subscription_id;
-  let status=null,paid=null;
+  let status=null,paid=null,paidThrough=null;
   if(subId){
    const sub=await stripe.subscriptions.retrieve(subId,{expand:["latest_invoice"]});
    const items=sub.items?.data||[];
@@ -54,9 +54,14 @@ Deno.serve(async req=>{
    status=sub.status;let invoice=sub.latest_invoice;
    if(typeof invoice==="string")invoice=await stripe.invoices.retrieve(invoice);
    if(invoice&&invoice.livemode!==false)throw Error("Live invoice refused");
-   paid=invoice?.status==="paid";
+   const item=items[0];
+   if(invoice&& (objectId(invoice.customer)!==customer||objectId(invoice.parent?.subscription_details?.subscription||invoice.subscription)!==sub.id))throw Error("Invoice ownership mismatch");
+   const start=item.current_period_start,end=item.current_period_end;
+   const line=invoice?.lines?.data?.find(l=>l.livemode===false&&l.parent?.type==="subscription_item_details"&&l.parent.subscription_item_details?.proration===false&&objectId(l.parent.subscription_item_details.subscription_item)===item.id&&objectId(l.parent.subscription_item_details.subscription)===sub.id&&objectId(l.pricing?.price_details?.price)===priceId&&objectId(l.pricing?.price_details?.product)===productId&&l.quantity===1&&l.period?.start===start&&l.period?.end===end);
+   paid=invoice?.status==="paid"&&invoice?.lines?.has_more===false&&!!line&&Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&end>start;
+   if(paid)paidThrough=new Date(end*1000).toISOString();
   }
-  const saved=await rpc("finish_stripe_test_event",{p_owner:claim.owner,p_nonce:claim.nonce,p_event:event.id,p_type:event.type,p_session:session?.id||null,p_checkout_status:session?.status||null,p_subscription:subId,p_status:status,p_paid:paid,p_risk:risk});
+  const saved=await rpc("finish_stripe_test_event_with_period",{p_owner:claim.owner,p_nonce:claim.nonce,p_event:event.id,p_type:event.type,p_session:session?.id||null,p_checkout_status:session?.status||null,p_subscription:subId,p_status:status,p_paid:paid,p_risk:risk,p_paid_through:paidThrough});
   if(!saved)throw Error("Could not reconcile event");
   return reply(200,{received:true});
  }catch{
